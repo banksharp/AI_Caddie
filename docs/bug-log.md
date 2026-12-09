@@ -3,6 +3,20 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-09: A later nearby search erased a course's city
+- **What happened:** a course found by name search showed "San Diego, CA". After a "Courses near me" search covered the same course, the city was blank.
+- **Cause:** `course-search` upserted provider results as they came back. Overpass (nearby) results rarely carry `addr:city`, so the upsert wrote `city = null` over the saved value.
+- **Fix:** before the upsert, `upsertCourses` reads the saved rows and keeps their city, region and country where the new result has none. A non-empty new value still wins.
+- **Test:** `supabase/functions/tests/course-search/handler_test.ts` ("a search result without a place keeps the place already saved"). Removing the merge fails it.
+- **Lesson:** an upsert from a source with optional fields must not overwrite known values with nulls.
+
+## 2026-12-09: Courses from "Courses near me" had no town under the name
+- **What happened:** most results from the nearby search showed only a distance, with no place to tell similarly named courses apart.
+- **Cause:** OpenStreetMap golf courses seldom have `addr:city` tags, and the nearby search used only those tags.
+- **Fix:** `_shared/coursePlaces.ts` looks up missing towns with Nominatim reverse geocoding after the reply (`EdgeRuntime.waitUntil`). It does at most 10 per search, one at a time, about 1 a second (Nominatim's policy), and saves each result only where the city is still blank. The first search shows the course without a town; later searches show it.
+- **Test:** `tests/_shared/coursePlaces_test.ts`, plus three course-search handler tests (lookup and save, failures, waitUntil). Removing the blank-only guard fails one.
+- **Lesson:** check which tags the data source actually fills before relying on them. Photon was down while this was built, so don't add a hard dependency on a single free geocoder.
+
 ## 2026-12-09: Unpinned supabase-js import: CI ran a newer version than local tests
 - **What happened:** the first CI run failed `delete-account: deletes only the caller` (500 instead of 204), though it passed locally.
 - **Cause:** the functions imported `https://esm.sh/@supabase/supabase-js@2`, which resolves to the newest 2.x wherever it's downloaded. CI got 2.120.0, where `auth.admin.deleteUser` first sends `GET /admin/users/{id}`, and the test's fake server didn't route that request. Local Deno had an older copy cached. Deploys have the same problem: each `functions deploy` bundles whatever 2.x is newest that day.

@@ -2,7 +2,7 @@
 // interface later (rows would use source = 'provider').
 
 import type { LatLng } from './geo.ts';
-import { searchByName as nominatimSearch, type NominatimResult } from './nominatim.ts';
+import { type NominatimResult, reverseAddress, searchByName as nominatimSearch } from './nominatim.ts';
 import { boundaryFromElement, parseGolfFeatures, type ParsedCourse } from './osmGolf.ts';
 import { type OverpassElement, overpassQuery } from './overpass.ts';
 import { type PhotonFeature, searchGolfCourses as photonSearch } from './photon.ts';
@@ -41,8 +41,17 @@ export interface CourseGeometry extends ParsedCourse {
   boundary: LatLng[][] | null;
 }
 
+/** Where a course is, for labels like "San Diego, CA". */
+export interface Place {
+  city: string | null;
+  region: string | null;
+  country: string | null;
+}
+
 export interface CourseProvider {
   searchNearby(lat: number, lng: number, radiusM: number): Promise<CourseSummary[]>;
+  /** The town and region at a point (fills in courses whose map data has no address). */
+  placeAt(lat: number, lng: number): Promise<Place | null>;
   searchByName(query: string, near?: { lat: number; lng: number }): Promise<CourseSummary[]>;
   fetchCourseGeometry(course: CourseRef): Promise<CourseGeometry>;
 }
@@ -105,6 +114,18 @@ export function elementsToSummaries(elements: OverpassElement[]): CourseSummary[
 
 const US_LIKE = new Set(['us', 'ca', 'au']);
 
+/** Nominatim address -> place. US/Canada/Australia regions use the short state code (CA, ON, NSW). */
+export function addressToPlace(a: Record<string, string>): Place {
+  const cc = (a.country_code ?? '').toLowerCase();
+  const iso = a['ISO3166-2-lvl4'];
+  const region = US_LIKE.has(cc) && iso?.includes('-') ? iso.split('-')[1] : (a.state ?? null);
+  return {
+    city: clean(a.city ?? a.town ?? a.village ?? a.hamlet ?? a.suburb ?? a.county),
+    region: clean(region),
+    country: cc ? cc.toUpperCase() : null,
+  };
+}
+
 /** Nominatim result -> course summary. Pure; exported for tests. */
 export function nominatimToSummary(r: NominatimResult): CourseSummary | null {
   const type = r.osm_type;
@@ -114,17 +135,12 @@ export function nominatimToSummary(r: NominatimResult): CourseSummary | null {
   const bb = (r.boundingbox ?? []).map(Number);
   const hasBox = bb.length === 4 && bb.every(Number.isFinite);
   const a = r.address ?? {};
-  const cc = (a.country_code ?? '').toLowerCase();
-  const iso = a['ISO3166-2-lvl4'];
-  const region = US_LIKE.has(cc) && iso?.includes('-') ? iso.split('-')[1] : (a.state ?? null);
   return {
     source: 'osm',
     osm_type: type,
     osm_id: r.osm_id,
     name: clean(r.name) ?? clean(a.golf_course) ?? clean(a.leisure) ?? DEFAULT_NAME,
-    city: clean(a.city ?? a.town ?? a.village ?? a.hamlet ?? a.suburb),
-    region: clean(region),
-    country: cc ? cc.toUpperCase() : null,
+    ...addressToPlace(a),
     center_lat: hasBox ? (bb[0] + bb[1]) / 2 : lat,
     center_lng: hasBox ? (bb[2] + bb[3]) / 2 : lng,
     bbox_south: hasBox ? bb[0] : null,
@@ -214,6 +230,11 @@ export class OsmProvider implements CourseProvider {
     }
     const results = await nominatimSearch(query);
     return results.map(nominatimToSummary).filter((s): s is CourseSummary => s !== null);
+  }
+
+  async placeAt(lat: number, lng: number): Promise<Place | null> {
+    const address = await reverseAddress(lat, lng);
+    return address ? addressToPlace(address) : null;
   }
 
   async fetchCourseGeometry(course: CourseRef): Promise<CourseGeometry> {

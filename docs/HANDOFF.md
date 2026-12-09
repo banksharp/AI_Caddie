@@ -43,8 +43,11 @@ led to these fixes (committed to `gps-rounds` on 2026-12-09; bugs recorded in `d
   like "Stadium 7" are grouped by that name before falling back to grouping by position.
 - Course picker: a facility with several full courses asks "Which course?" (pick one).
 
-Known gaps from that run: courses found by nearby search usually have no city/region (OSM
-rarely tags them), and a later nearby search overwrites a city that name search had filled in.
+Both place gaps from that run are fixed on the branch (2026-12-09), but not deployed yet:
+- A search result without a city no longer blanks a saved one.
+- Courses with no town get one from Nominatim reverse geocoding after the reply
+  (`_shared/coursePlaces.ts`: background, at most 10 a search, about 1 a second, saved once).
+`course-search` needs a redeploy for both.
 The tee chosen for a hole can be a neighbouring hole's tee (affects `tee` only; hole length
 comes from the hole line).
 
@@ -71,16 +74,21 @@ App pieces:
 
 ## Next steps
 
-1. Review and merge PR #10. The Photon→Nominatim fallback is now tested
-   (`functions/tests/_shared/courseProvider_test.ts`).
+1. Merge PR #11 (paywall price, App Review 3.1.2(c)) into `main` once Apple approves the build
+   made from it. Then merge `main` into `gps-rounds` and add tests for the new paywall code
+   (the app's 100% coverage gate will fail without them). Then review and merge PR #10.
+   With the user's OK and a fresh token, redeploy `course-search` for the place fixes.
 2. Development build, in the user's own Terminal:
    `cd mobile && npx eas-cli build --platform ios --profile development`.
    Maps and location are new native modules, so a dev build is needed.
 3. Open questions for the user:
-   - The Round tab's Retry button reloads the course but doesn't ask the server to re-fetch
-     from OpenStreetMap (`refresh: true`). Should it?
-   - The `legal-pages` edge function still serves an old privacy page without the Location
-     section. The app links to the GitHub Pages copy, which has it.
+   - Retry: recommended to leave as is. Retry only shows while the map is loading or after a
+     failed fetch. The server already re-fetches a failed course once its cooldown passes, and
+     it honours `refresh: true` only for maps 7+ days old. A "re-download map" action for
+     courses mapped later in OpenStreetMap would be a separate feature.
+   - `legal-pages`: recommended to make it redirect to the GitHub Pages copies, keeping one
+     privacy policy (the function's copy has no Location section). First check which URL App
+     Store Connect lists as the privacy policy.
 4. Add a few end-to-end tests (Maestro or Detox) for sign-in, subscribe and a GPS round
    once a dev build exists.
 5. On-device testing (listed by the round UI engineer): map camera zoom/rotation, tap-to-measure

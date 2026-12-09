@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { elementsToSummaries, geometryQuery, nominatimToSummary, photonToSummary } from '../../_shared/courseProvider.ts';
+import { addressToPlace, elementsToSummaries, geometryQuery, nominatimToSummary, photonToSummary } from '../../_shared/courseProvider.ts';
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -157,4 +157,22 @@ Deno.test('fetchCourseGeometry: relation boundaries are looked up by type and id
   const g = await new OsmProvider().fetchCourseGeometry({ osm_type: 'relation', osm_id: 9, center_lat: 0, center_lng: 0, bbox_south: null, bbox_west: null, bbox_north: null, bbox_east: null });
   assertEquals(g.boundary, null);
   assert(decodeURIComponent(String(netCalls[0].body)).includes('relation(9);'));
+});
+
+Deno.test('addressToPlace: city chain down to county; US-style regions use the state code', () => {
+  assertEquals(addressToPlace({ city: 'San Diego', state: 'California', 'ISO3166-2-lvl4': 'US-CA', country_code: 'us' }),
+    { city: 'San Diego', region: 'CA', country: 'US' });
+  assertEquals(addressToPlace({ county: 'Polk County', state: 'Iowa', country_code: 'us' }),
+    { city: 'Polk County', region: 'Iowa', country: 'US' });
+  assertEquals(addressToPlace({ village: 'St Andrews', state: 'Scotland', 'ISO3166-2-lvl4': 'GB-SCT', country_code: 'gb' }),
+    { city: 'St Andrews', region: 'Scotland', country: 'GB' });
+  assertEquals(addressToPlace({}), { city: null, region: null, country: null });
+});
+
+Deno.test('placeAt: Nominatim reverse -> place; no address -> null', async () => {
+  const REVERSE = 'GET https://nominatim.openstreetmap.org/reverse';
+  serve(on(REVERSE, () => respond({ address: { town: 'Altoona', 'ISO3166-2-lvl4': 'US-IA', country_code: 'us' } })));
+  assertEquals(await getCourseProvider().placeAt(41.66, -93.45), { city: 'Altoona', region: 'IA', country: 'US' });
+  serve(on(REVERSE, () => respond({ error: 'Unable to geocode' })));
+  assertEquals(await getCourseProvider().placeAt(0, 0), null);
 });

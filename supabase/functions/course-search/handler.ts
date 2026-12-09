@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from '../_shared/supabase.ts';
 import { type CourseSummary, getCourseProvider } from '../_shared/courseProvider.ts';
 import { haversineMeters } from '../_shared/geo.ts';
 import { createRateLimiter } from '../_shared/rateLimit.ts';
+import { createPlaceFiller } from '../_shared/coursePlaces.ts';
 
 const DEFAULT_RADIUS_M = 25_000;
 const MAX_RADIUS_M = 50_000;
@@ -32,6 +33,26 @@ interface CourseRow {
 
 // Best-effort per-user rate limit (per isolate; resets on cold start).
 const rateLimit = createRateLimiter({ limit: 20, windowMs: 60_000, maxKeys: 5000 });
+
+// Courses without a town get one from Nominatim after the reply (see coursePlaces.ts).
+const placeFiller = createPlaceFiller({
+  lookup: (lat, lng) => getCourseProvider().placeAt(lat, lng),
+  save: async (row, place) => {
+    const patch: Record<string, string> = { city: place.city as string };
+    if (row.region === null && place.region) patch.region = place.region;
+    // Only fill a blank: a search may have saved a real address meanwhile.
+    const { error } = await getSupabaseAdmin().from('courses').update(patch).eq('id', row.id).is('city', null);
+    if (error) throw new Error(`courses place update failed: ${error.message}`);
+  },
+  gapMs: () => Number(Deno.env.get('NOMINATIM_GAP_MS') ?? 1100),
+});
+
+/** Lets `work` finish after the response on Supabase (EdgeRuntime.waitUntil); plain Deno waits for it. */
+function afterResponse(work: Promise<void>): Promise<void> | undefined {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+  if (!runtime) return work;
+  runtime.waitUntil(work);
+}
 
 function cellKey(lat: number, lng: number) {
   return `${(Math.floor(lat * 10) / 10).toFixed(1)}:${(Math.floor(lng * 10) / 10).toFixed(1)}`;
@@ -91,10 +112,26 @@ async function upsertCourses(admin: Client, courses: CourseSummary[]): Promise<C
   if (!courses.length) return [];
   // Dedupe within the batch (ON CONFLICT can't touch the same row twice).
   const unique = [...new Map(courses.map((c) => [`${c.osm_type}/${c.osm_id}`, c])).values()];
+  // Keep places already saved when this result has none: nearby (Overpass) results rarely carry an
+  // address, and would otherwise blank a city found by name search or by coursePlaces.ts.
+  const { data: saved, error: readError } = await admin
+    .from('courses')
+    .select('osm_type, osm_id, city, region, country')
+    .in('osm_id', [...new Set(unique.map((c) => c.osm_id))]);
+  if (readError) throw new Error(`courses read failed: ${readError.message}`);
+  const savedPlaces = new Map(
+    (saved as { osm_type: string; osm_id: number; city: string | null; region: string | null; country: string | null }[])
+      .map((r) => [`${r.osm_type}/${r.osm_id}`, r]),
+  );
+  const NONE = { city: null, region: null, country: null };
   const now = new Date().toISOString();
+  const rows = unique.map((c) => {
+    const s = savedPlaces.get(`${c.osm_type}/${c.osm_id}`) ?? NONE;
+    return { ...c, city: c.city ?? s.city, region: c.region ?? s.region, country: c.country ?? s.country, updated_at: now };
+  });
   const { data, error } = await admin
     .from('courses')
-    .upsert(unique.map((c) => ({ ...c, updated_at: now })), { onConflict: 'osm_type,osm_id' })
+    .upsert(rows, { onConflict: 'osm_type,osm_id' })
     .select(COURSE_COLUMNS);
   if (error) throw new Error(`courses upsert failed: ${error.message}`);
   return data as CourseRow[];
@@ -153,6 +190,11 @@ export async function handler(req: Request): Promise<Response> {
       return jsonResponse({ detail: 'Too many searches. Please wait a minute and try again.' }, 429);
     }
 
+    const ok = async (rows: CourseRow[]) => {
+      await afterResponse(placeFiller.fill(rows));
+      return jsonResponse({ courses: rows.map((r) => toResult(r, near)), degraded: false });
+    };
+
     const db = auth.supabase;
     const admin = getSupabaseAdmin();
     const provider = getCourseProvider();
@@ -160,9 +202,7 @@ export async function handler(req: Request): Promise<Response> {
     // Name search ----------------------------------------------------------------------
     if (query) {
       const cached = await dbByName(db, query, near);
-      if (cached.length >= MIN_DB_NAME_HITS) {
-        return jsonResponse({ courses: cached.map((r) => toResult(r, near)), degraded: false });
-      }
+      if (cached.length >= MIN_DB_NAME_HITS) return await ok(cached);
       try {
         const found = await provider.searchByName(query, near ?? undefined);
         const upserted = await upsertCourses(admin, found);
@@ -182,7 +222,7 @@ export async function handler(req: Request): Promise<Response> {
             haversineMeters([near!.lat, near!.lng], [b.center_lat, b.center_lng])
           );
         }
-        return jsonResponse({ courses: merged.slice(0, MAX_RESULTS).map((r) => toResult(r, near)), degraded: false });
+        return await ok(merged.slice(0, MAX_RESULTS));
       } catch (err) {
         console.error('course-search name provider error:', (err as Error).message);
         return jsonResponse({
@@ -203,10 +243,7 @@ export async function handler(req: Request): Promise<Response> {
       .eq('cell_key', key)
       .maybeSingle();
     const fresh = cell && Date.now() - new Date(cell.searched_at).getTime() < CELL_TTL_MS && cell.radius_m >= radiusM;
-    if (fresh) {
-      const rows = await dbNearby(db, lat, lng, radiusM);
-      return jsonResponse({ courses: rows.map((r) => toResult(r, near)), degraded: false });
-    }
+    if (fresh) return await ok(await dbNearby(db, lat, lng, radiusM));
 
     try {
       const found = await provider.searchNearby(lat, lng, Math.min(radiusM + CELL_SLACK_M, MAX_RADIUS_M + CELL_SLACK_M));
@@ -218,8 +255,7 @@ export async function handler(req: Request): Promise<Response> {
         searched_at: new Date().toISOString(),
       });
       if (cellError) console.error('course_search_cells upsert failed:', cellError.message);
-      const rows = await dbNearby(db, lat, lng, radiusM);
-      return jsonResponse({ courses: rows.map((r) => toResult(r, near)), degraded: false });
+      return await ok(await dbNearby(db, lat, lng, radiusM));
     } catch (err) {
       console.error('course-search nearby provider error:', (err as Error).message);
       const rows = await dbNearby(db, lat, lng, radiusM).catch(() => [] as CourseRow[]);
