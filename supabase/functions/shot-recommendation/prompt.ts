@@ -339,7 +339,8 @@ export function normalizeAdvice(raw: any, bag: BagClub[], req: ShotRequest) {
   const noAdjust = !(req.wind && req.wind.direction !== 'calm') && !(req.elevation && req.elevation !== 'flat');
   const playsLike = noAdjust ? carry : roundIn(r.playsLikeYds, 1, 750, carry);
 
-  const club = nearestClubName(r.club, bag, playsLike) ?? bag[0]?.name ?? '';
+  // null only for an empty bag (playsLike is always a number).
+  const club = nearestClubName(r.club, bag, playsLike) ?? '';
   let alternateClub = '';
   if (s(r.alternateClub)) {
     const rest = bag.filter((c) => c.name !== club);

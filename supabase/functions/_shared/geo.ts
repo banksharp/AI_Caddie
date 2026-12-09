@@ -39,7 +39,7 @@ export function toLocal(origin: LatLng) {
       return [(p[1] - origin[1]) * kx, (p[0] - origin[0]) * ky];
     },
     unproject(xy: XY): LatLng {
-      return [origin[0] + xy[1] / ky, origin[1] + (kx === 0 ? 0 : xy[0] / kx)];
+      return [origin[0] + xy[1] / ky, origin[1] + xy[0] / kx];
     },
   };
 }

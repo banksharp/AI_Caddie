@@ -506,9 +506,9 @@ function assignInferredLoops(candidates: HoleCandidate[]) {
     seedGroup.forEach((s, i) => (next[unlabeled.indexOf(s)] = i));
     const changed = next.some((v, i) => v !== assign[i]);
     assign = next;
-    centroids = centroids.map((c, i) => {
+    centroids = centroids.map((_, i) => {
+      // Never empty: each seed is pinned to its own cluster above.
       const members = pts.filter((_, j) => assign[j] === i);
-      if (!members.length) return c;
       return [
         members.reduce((s, p) => s + p[0], 0) / members.length,
         members.reduce((s, p) => s + p[1], 0) / members.length,

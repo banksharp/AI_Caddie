@@ -1,9 +1,9 @@
 import { assert, assertAlmostEquals, assertEquals } from 'jsr:@std/assert@1';
 import {
-  bearingDeg, distanceBetweenShapes, distancePointToPolyline, distancePointToSegment, haversineMeters,
-  type LatLng, metersToYards, pointInPolygon, polygonCentroid, polylineLengthMeters, rayPolygonIntersections,
-  simplify, toLocal,
-} from '../geo.ts';
+  bearingDeg, closeRing, distanceBetweenShapes, distancePointToPolygon, distancePointToPolyline, distancePointToSegment,
+  haversineMeters, type LatLng, metersToYards, pointInPolygon, polygonAreaM2, polygonCentroid, polylineLengthMeters,
+  rayPolygonIntersections, simplify, toLocal, vertexMean,
+} from '../../_shared/geo.ts';
 
 const P = toLocal([33, -117]);
 const at = (x: number, y: number) => P.unproject([x, y]);
@@ -82,4 +82,53 @@ Deno.test('simplify drops near-collinear points and keeps endpoints', () => {
   assertEquals(s.length, 3);
   assertEquals(s[0], line[0]);
   assertEquals(s[2], line[4]);
+});
+
+Deno.test('polygonCentroid: empty throws; 1-2 points and zero-area shapes use the vertex mean', () => {
+  let threw = false;
+  try {
+    polygonCentroid([]);
+  } catch {
+    threw = true;
+  }
+  assert(threw);
+  assertEquals(polygonCentroid([at(0, 0), at(10, 0)]), vertexMean([at(0, 0), at(10, 0)]));
+  const line = [at(0, 0), at(10, 0), at(20, 0)];
+  assertEquals(polygonCentroid(line), vertexMean(line));
+});
+
+Deno.test('polygonAreaM2: square area, closed or open; degenerate is 0', () => {
+  assertAlmostEquals(polygonAreaM2(square(0, 0, 10)), 400, 0.5);
+  const sq = square(0, 0, 10);
+  assertAlmostEquals(polygonAreaM2([...sq, sq[0]]), 400, 0.5);
+  assertEquals(polygonAreaM2([at(0, 0), at(1, 1)]), 0);
+});
+
+Deno.test('distancePointToPolyline / Polygon edge cases', () => {
+  assertEquals(distancePointToPolyline(at(0, 0), []), Infinity);
+  assertAlmostEquals(distancePointToPolyline(at(0, 0), [at(30, 40)]), 50, 1e-3);
+  assertEquals(distancePointToPolygon(at(0, 0), square(0, 0, 10)), 0);
+  assertAlmostEquals(distancePointToPolygon(at(20, 0), square(0, 0, 10)), 10, 1e-3);
+  assertAlmostEquals(distancePointToPolygon(at(0, 0), [at(5, 0), at(5, 10)]), 5, 1e-3);
+  assertAlmostEquals(distancePointToSegment(at(0, 0), at(3, 4), at(3, 4)), 5, 1e-3);
+});
+
+Deno.test('closeRing: closes open rings, keeps closed ones, empty stays empty', () => {
+  const sq = square(0, 0, 1);
+  assertEquals(closeRing(sq).length, 5);
+  assertEquals(closeRing([...sq, sq[0]]).length, 5);
+  assertEquals(closeRing([]), []);
+});
+
+Deno.test('distanceBetweenShapes: empty, second shape enclosing, single points', () => {
+  const sq = square(0, 0, 10);
+  assertEquals(distanceBetweenShapes([], false, sq, true), Infinity);
+  assertEquals(distanceBetweenShapes(sq, true, [], false), Infinity);
+  assertEquals(distanceBetweenShapes([at(0, 0), at(1, 0)], false, sq, true), 0); // inside b
+  assertAlmostEquals(distanceBetweenShapes([at(0, 0)], false, [at(3, 4)], false), 5, 1e-3);
+  assertAlmostEquals(distanceBetweenShapes([at(0, 0)], false, [at(10, -5), at(10, 5)], false), 10, 1e-3);
+});
+
+Deno.test('rayPolygonIntersections: origin equal to the target gives no hits', () => {
+  assertEquals(rayPolygonIntersections(at(0, 0), at(0, 0), square(5, 5, 1)), []);
 });

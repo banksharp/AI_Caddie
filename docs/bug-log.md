@@ -3,6 +3,27 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-09: Server coverage looked like 84% but most code was never tested
+- **What happened:** `deno coverage` reported 84% for the edge functions, but none of the 11 function entry points, `apple.ts` or `auth.ts` had any tests. Deno only counts files that a test imports.
+- **Cause:** the functions called `Deno.serve` at import time, so tests couldn't import them, and nothing checked for missing test files.
+- **Fix:** each function's logic moved to `handler.ts` (exported `handler`), with `index.ts` reduced to the 2-line entrypoint. Tests now exist for every file, and coverage is 100% for lines, branches and functions.
+- **Test:** `supabase/functions/tests/structure_test.ts` fails when a source file has no mirrored test, an `index.ts` holds logic, or a table has no DB test. `supabase/scripts/check-coverage.ts` fails below the thresholds.
+- **Lesson:** a coverage number only means something when every source file is loaded. Guard it with a structure test.
+
+## 2026-12-09: My test changed a shared environment variable for later test files (my mistake)
+- **What happened:** a `getOverpassEndpoints` test deleted `OVERPASS_ENDPOINTS`, which other test files set when they load. All Deno test files share one process.
+- **Cause:** a test mutated global state without restoring it.
+- **Fix:** the test saves and restores the variable in `finally`.
+- **Test:** the full suite (`supabase/scripts/test.sh`) runs every file in one process, so a leak shows up as failures in later files.
+- **Lesson:** tests that touch `Deno.env`, `globalThis.fetch` or the clock must restore them.
+
+## 2026-12-09: supabase-js hides network failures as "not signed in"
+- **What happened:** a test that made the network throw expected a 500, but got 401.
+- **Cause:** `auth.getUser()` catches fetch errors and returns `{ user: null, error }`, so handlers answer 401 when Supabase Auth is unreachable.
+- **Fix:** none needed in code. The test reaches the catch path another way.
+- **Test:** `functions/tests/delete-account/handler_test.ts`.
+- **Lesson:** a burst of 401s in production can mean Supabase Auth is down, not that users are signed out.
+
 ## 2026-12-09: Supabase CLI temp folder showed up as untracked
 - **What happened:** `supabase/.temp/linked-project.json` (written by `supabase link`) appeared in `git status`.
 - **Cause:** `.gitignore` did not cover the CLI's local state folder.

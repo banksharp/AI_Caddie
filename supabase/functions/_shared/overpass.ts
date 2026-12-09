@@ -54,11 +54,7 @@ export interface OverpassOptions {
 }
 
 export function getOverpassEndpoints(): string[] {
-  let fromEnv: string | undefined;
-  try {
-    fromEnv = Deno.env.get('OVERPASS_ENDPOINTS');
-  } catch { /* env access not permitted */ }
-  const list = (fromEnv ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const list = (Deno.env.get('OVERPASS_ENDPOINTS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return list.length ? list : DEFAULT_OVERPASS_ENDPOINTS;
 }
 
@@ -111,10 +107,9 @@ export async function overpassQuery(ql: string, opts: OverpassOptions = {}): Pro
         }
       }
     } catch (err) {
-      if (err instanceof OverpassError && !err.retryable) throw err;
-      if (err instanceof OverpassError) {
-        lastError = err;
-      } else if (controller.signal.aborted) {
+      // Only non-retryable OverpassErrors are thrown inside the try; retryable ones are recorded.
+      if (err instanceof OverpassError) throw err;
+      if (controller.signal.aborted) {
         lastError = new OverpassError('Overpass request timed out', null, true);
       } else {
         lastError = new OverpassError(`Overpass network error: ${(err as Error).message}`, null, true);
