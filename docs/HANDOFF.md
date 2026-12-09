@@ -74,10 +74,9 @@ App pieces:
 
 ## Next steps
 
-1. Merge PR #11 (paywall price, App Review 3.1.2(c)) into `main` once Apple approves the build
-   made from it. Then merge `main` into `gps-rounds` and add tests for the new paywall code
-   (the app's 100% coverage gate will fail without them). Then review and merge PR #10.
-   With the user's OK and a fresh token, redeploy `course-search` for the place fixes.
+1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.
+   Next: review and merge PR #10. With the user's OK and a fresh token, redeploy `course-search`
+   (place fixes) and `legal-pages` (redirect).
 2. Development build, in the user's own Terminal:
    `cd mobile && npx eas-cli build --platform ios --profile development`.
    Maps and location are new native modules, so a dev build is needed.
