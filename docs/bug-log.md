@@ -3,6 +3,20 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-09: Unpinned supabase-js import: CI ran a newer version than local tests
+- **What happened:** the first CI run failed `delete-account: deletes only the caller` (500 instead of 204), though it passed locally.
+- **Cause:** the functions imported `https://esm.sh/@supabase/supabase-js@2`, which resolves to the newest 2.x wherever it's downloaded. CI got 2.120.0, where `auth.admin.deleteUser` first sends `GET /admin/users/{id}`, and the test's fake server didn't route that request. Local Deno had an older copy cached. Deploys have the same problem: each `functions deploy` bundles whatever 2.x is newest that day.
+- **Fix:** pinned to `@supabase/supabase-js@2.120.0` in `_shared/supabase.ts` and `_shared/auth.ts`. The delete-account test now routes the lookup, and covers the lookup failing.
+- **Test:** `supabase/functions/tests/structure_test.ts` ("remote imports in function code are pinned to an exact version") fails on any `esm.sh`/`npm:`/`jsr:` import in function code without an exact x.y.z version.
+- **Lesson:** pin remote imports exactly. Reproduce CI-only failures with `deno test --reload=https://esm.sh` before guessing.
+
+## 2026-12-09: App tests timed out on the CI runner
+- **What happened:** the first CoursePicker test hit Jest's 5 s default timeout on GitHub Actions (its file took 13.8 s, cold and with coverage on). Locally it takes under a second.
+- **Cause:** shared CI runners are several times slower than a laptop.
+- **Fix:** `testTimeout: 20000` in `mobile/jest.config.js`. The assertions are unchanged.
+- **Test:** the CI run itself.
+- **Lesson:** set a CI-safe Jest timeout when adding a suite, rather than relying on the default.
+
 ## 2026-12-09: Generated coverage report committed to git (my mistake)
 - **What happened:** commit `af4e6ea` added 58 files under `mobile/coverage/`, and every test run then showed them as changed.
 - **Cause:** I ran `jest --coverage` and committed with a broad `git add`. `.gitignore` had no entry for the folder.

@@ -6,6 +6,8 @@ module.exports = {
   testMatch: ['<rootDir>/tests/**/*.test.js'],
   setupFilesAfterEnv: ['<rootDir>/tests/setup.js'],
   collectCoverageFrom: ['app/**/*.js', 'src/**/*.js'],
+  // CI runners are much slower than a laptop (a cold CoursePicker test took over 5 s there).
+  testTimeout: 20000,
   // Mock call history resets before every test (implementations stay).
   clearMocks: true,
   coverageReporters: ['text-summary', 'text', 'lcov'],

@@ -2,6 +2,7 @@
 // - every source file under functions/ has a test at tests/<same path>_test.ts
 // - every function's index.ts is only the Deno.serve entrypoint (its logic lives in handler.ts)
 // - every table created by a migration has a database test at supabase/tests/db/<table>_test.ts
+// - remote imports in function code name an exact version, so tests, CI and deploys run the same code
 import { assertEquals } from 'jsr:@std/assert@1';
 
 const FUNCTIONS = new URL('../', import.meta.url);
@@ -54,4 +55,19 @@ Deno.test('every table created in a migration has a database test', () => {
   }
   const missing = [...tables].sort().filter((t) => !exists(new URL(`tests/db/${t}_test.ts`, SUPABASE)));
   assertEquals(missing, [], 'add supabase/tests/db/<table>_test.ts with RLS/grant tests, including denied cases');
+});
+
+Deno.test('remote imports in function code are pinned to an exact version', () => {
+  // `https://esm.sh/@supabase/supabase-js@2` resolved to a newer release on CI than locally
+  // (docs/bug-log.md, 2026-12-09). Require x.y.z for every esm.sh/npm:/jsr: import.
+  const spec = /(?:from\s+|import\s*\(\s*)['"]((?:https:\/\/esm\.sh\/|npm:|jsr:)[^'"]+)['"]/g;
+  const unpinned: string[] = [];
+  for (const path of walk(FUNCTIONS)) {
+    const src = Deno.readTextFileSync(new URL(path, FUNCTIONS));
+    for (const [, s] of src.matchAll(spec)) {
+      const version = s.replace(/^(?:https:\/\/esm\.sh\/|npm:|jsr:)/, '').match(/^(?:@[^/]+\/)?[^@/]+@([^/?]+)/)?.[1];
+      if (!version || !/^\d+\.\d+\.\d+$/.test(version)) unpinned.push(`${path}: ${s}`);
+    }
+  }
+  assertEquals(unpinned, []);
 });

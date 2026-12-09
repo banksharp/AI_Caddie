@@ -1,4 +1,4 @@
-import type { SupabaseClient, User } from 'https://esm.sh/@supabase/supabase-js@2';
+import type { SupabaseClient, User } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 import { corsHeaders } from './cors.ts';
 import { getAuthUser, getSupabaseClient } from './supabase.ts';
 
