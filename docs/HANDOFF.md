@@ -76,7 +76,10 @@ App pieces:
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.
    `course-search` (place fixes) and `legal-pages` (redirect) were deployed 2026-12-09 and
-   checked live. Next: review and merge PR #10.
+   checked live. Device test (2026-12-09): Photon and Nominatim return 403 to Supabase's servers,
+   so name search needs the `LOCATIONIQ_API_KEY` secret (free key from locationiq.com; the code
+   switches automatically). Empty nearby cells are no longer trusted. Redeploy `course-search`
+   and `course-detail` for these. Next: review and merge PR #10.
 2. Development build, in the user's own Terminal:
    `cd mobile && npx eas-cli build --platform ios --profile development`.
    Maps and location are new native modules, so a dev build is needed.

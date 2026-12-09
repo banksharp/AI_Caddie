@@ -3,6 +3,27 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-09: Name search "busy" in production: Photon and Nominatim refuse Supabase's servers
+- **What happened:** on the first device test, every name search (e.g. "Pebble Beach") showed "Course search is busy". The logs show `Photon HTTP 403` and then `Nominatim HTTP 403` on every request.
+- **Cause:** both free public services block Supabase's shared server IP addresses. The same request with the same User-Agent works from a home connection, which is where the name search had been checked. The place lookups (reverse geocoding) hit the same block.
+- **Fix:** `_shared/nominatim.ts` switches to LocationIQ (hosted Nominatim, same API, keyed) when the `LOCATIONIQ_API_KEY` secret is set. The app credits LocationIQ under the search results, as its free plan requires.
+- **Test:** `tests/_shared/nominatim_test.ts` ("with LOCATIONIQ_API_KEY set..."), plus a CoursePicker credits test.
+- **Lesson:** test calls to outside services from the deployed server, not from a laptop. Free public geocoders often block cloud IPs.
+
+## 2026-12-09: An empty nearby search was cached for 30 days
+- **What happened:** "Courses near me" returned no courses, and the server stored that empty result for the golfer's grid cell, so the next 30 days of nearby searches there would show nothing. The courses table was empty at the time.
+- **Cause:** a fresh cell was trusted whatever it held. Overpass was overloaded that day (the main server at capacity, both mirrors returning "database missing"), and an empty reply was taken as "no golf here".
+- **Fix:** a cell with no course ids is never treated as fresh. Overpass replies with a remark and no elements count as failures and are retried.
+- **Test:** `tests/course-search/handler_test.ts` ("a cached cell with no courses is not trusted"), plus `tests/_shared/overpass_test.ts` ("an empty result with any remark...").
+- **Lesson:** don't cache a negative result from an unreliable source for long.
+
+## 2026-12-09: Sign-in session over SecureStore's 2 KB limit
+- **What happened:** the dev build warned "Value being stored in SecureStore is larger than 2048 bytes". Expo says a future SDK may throw, which would sign everyone out.
+- **Cause:** Supabase saves the whole session (tokens plus user) as one Keychain value.
+- **Fix:** `src/chunkedSecureStore.js` splits it into pieces of at most 600 characters (under 2048 bytes) in the Keychain, and still reads sessions saved the old way.
+- **Test:** `tests/unit/src/chunkedSecureStore.test.js`.
+- **Lesson:** keep SecureStore values small. Use it for tokens, not whole objects.
+
 ## 2026-12-09: A later nearby search erased a course's city
 - **What happened:** a course found by name search showed "San Diego, CA". After a "Courses near me" search covered the same course, the city was blank.
 - **Cause:** `course-search` upserted provider results as they came back. Overpass (nearby) results rarely carry `addr:city`, so the upsert wrote `city = null` over the saved value.

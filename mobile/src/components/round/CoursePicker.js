@@ -281,6 +281,15 @@ export default function CoursePicker({ visible, onClose, onStart }) {
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={s.list}
                 ListEmptyComponent={<Text style={s.note}>No courses found. Try another name.</Text>}
+                ListFooterComponent={
+                  // LocationIQ's free plan requires a visible link back (the server's name search uses it).
+                  <View style={s.credits}>
+                    <Text style={s.creditText}>Course data © OpenStreetMap contributors</Text>
+                    <TouchableOpacity onPress={() => Linking.openURL('https://locationiq.com')}>
+                      <Text style={[s.creditText, s.creditLink]}>Search by LocationIQ.com</Text>
+                    </TouchableOpacity>
+                  </View>
+                }
                 renderItem={({ item: c }) => {
                   const b = badgeFor(c.hole_data_status);
                   return (
@@ -404,5 +413,8 @@ const s = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   loopChip: { backgroundColor: colors.bg, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16 },
+  credits: { alignItems: 'center', paddingVertical: 12, gap: 2 },
+  creditText: { fontSize: 11, color: colors.muted },
+  creditLink: { textDecorationLine: 'underline' },
   disabled: { opacity: 0.4 },
 });

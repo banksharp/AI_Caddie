@@ -108,7 +108,7 @@ Deno.test('course-search: name search database error -> 500', async () => {
 });
 
 Deno.test('course-search: nearby served from a fresh cell, filtered to the radius and sorted', async () => {
-  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000 }),
+  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [1] }),
     nearbyRows([row(2, 'Far', 33.1, -117.25), row(1, 'Near', 32.901, -117.25), row(3, 'Outside', 35, -117.25)])));
   const r2 = await post({ ...NEAR, radius_m: 25000 });
   assertEquals((r2.body.courses as any[]).map((c) => c.id), [1, 2]);
@@ -116,7 +116,7 @@ Deno.test('course-search: nearby served from a fresh cell, filtered to the radiu
 });
 
 Deno.test('course-search: a fresh cell searched at a smaller radius is not reused', async () => {
-  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000 }), overpass(json({ elements: [] })),
+  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [1] }), overpass(json({ elements: [] })),
     cellUpsert(), nearbyRows([])));
   assertEquals((await post({ ...NEAR, radius_m: 30000.4 })).status, 200);
   const stored = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/course_search_cells')!.body as any;
@@ -167,7 +167,7 @@ Deno.test('course-search: a search result without a place keeps the place alread
 });
 
 Deno.test('course-search: courses without a town are looked up after the reply and saved', async () => {
-  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000 }),
+  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [1] }),
     nearbyRows([row(700, 'No Town', 32.91), { ...row(701, 'Has Town', 32.92), city: 'Solana Beach' }, { ...row(702, 'Has Region', 32.93), region: 'CA' }]),
     reverse({ town: 'Del Mar', 'ISO3166-2-lvl4': 'US-CA', country_code: 'us' }), placeUpdate()));
   const r = await post(NEAR);
@@ -176,7 +176,7 @@ Deno.test('course-search: courses without a town are looked up after the reply a
   assertEquals(updates(), [['eq.700', 'is.null', { city: 'Del Mar', region: 'CA' }], ['eq.702', 'is.null', { city: 'Del Mar' }]]);
 
   // Looked up once per isolate: the next search doesn't ask again.
-  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000 }), nearbyRows([row(700, 'No Town', 32.91)])));
+  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [1] }), nearbyRows([row(700, 'No Town', 32.91)])));
   await post(NEAR);
   assertEquals(lookups(), []);
 
@@ -190,7 +190,7 @@ Deno.test('course-search: courses without a town are looked up after the reply a
 });
 
 Deno.test('course-search: a failed place lookup or update is logged, and the search still succeeds', async () => {
-  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000 }),
+  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [1] }),
     nearbyRows([row(710, 'A', 32.91), row(711, 'B', 32.92)]),
     on('GET https://nominatim.openstreetmap.org/reverse', (r) => r.url.searchParams.get('lat') === '32.91000' ? json({}, 429) : json({ address: { city: 'X' } })),
     placeUpdate(pgError('update broke'))));
@@ -226,6 +226,18 @@ Deno.test('course-search: lookups are spaced one second apart by default; failed
   assertEquals([(await post({ query: 'abc' })).status, lookups()], [503, []]);
   serve(routes(authRoute, cell(null), overpass(json({}, 400)), nearbyRows([row(741, 'Near')])));
   assertEquals([(await post(NEAR)).status, lookups()], [503, []]);
+});
+
+Deno.test('course-search: a cached cell with no courses is not trusted; Overpass is asked again', async () => {
+  // Production, 2026-12-09: Overpass answered with nothing, and that empty cell would have hidden
+  // every course around the golfer for 30 days.
+  const overpassEls = { elements: [{ type: 'node', id: 750, lat: 32.9, lon: -117.25, tags: { leisure: 'golf_course', name: 'O' } }] };
+  serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [] }), overpass(json(overpassEls)),
+    upsert(() => [{ ...row(750, 'O'), city: 'X' }]), cellUpsert(), nearbyRows([{ ...row(750, 'O'), city: 'X' }])));
+  const r = await post(NEAR);
+  assertEquals((r.body.courses as any[]).map((c) => c.id), [750]);
+  assert(calls.some((c) => c.path.includes('overpass')));
+  assertEquals(calls.find((c) => c.path === '/rest/v1/course_search_cells')!.url.searchParams.get('select'), 'searched_at,radius_m,course_ids');
 });
 
 function assert(v: unknown): asserts v {

@@ -239,10 +239,13 @@ export async function handler(req: Request): Promise<Response> {
     const key = cellKey(lat, lng);
     const { data: cell } = await admin
       .from('course_search_cells')
-      .select('searched_at, radius_m')
+      .select('searched_at, radius_m, course_ids')
       .eq('cell_key', key)
       .maybeSingle();
-    const fresh = cell && Date.now() - new Date(cell.searched_at).getTime() < CELL_TTL_MS && cell.radius_m >= radiusM;
+    // A cell with no courses isn't trusted: an empty answer is more often a struggling Overpass
+    // server than a place with no golf, and caching it would hide every course for 30 days.
+    const fresh = cell && cell.course_ids?.length > 0 &&
+      Date.now() - new Date(cell.searched_at).getTime() < CELL_TTL_MS && cell.radius_m >= radiusM;
     if (fresh) return await ok(await dbNearby(db, lat, lng, radiusM));
 
     try {

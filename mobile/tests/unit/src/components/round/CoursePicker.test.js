@@ -51,6 +51,19 @@ describe('search', () => {
     }
   });
 
+  it('credits the data and search providers under the results (LocationIQ free plan terms)', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    render(<CoursePicker {...props} />);
+    expect(screen.queryByText('Search by LocationIQ.com')).toBeNull();
+    await searchFor();
+    expect(screen.getByText('Course data © OpenStreetMap contributors')).toBeTruthy();
+    fireEvent.press(screen.getByText('Search by LocationIQ.com'));
+    expect(open).toHaveBeenCalledWith('https://locationiq.com');
+    courseApi.searchCourses.mockResolvedValueOnce({ courses: [], degraded: false });
+    await searchFor();
+    expect(screen.getByText('Search by LocationIQ.com')).toBeTruthy();
+  });
+
   it('shows a spinner while searching', async () => {
     let resolve;
     courseApi.searchCourses.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));

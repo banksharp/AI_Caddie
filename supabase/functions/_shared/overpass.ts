@@ -91,9 +91,13 @@ export async function overpassQuery(ql: string, opts: OverpassOptions = {}): Pro
       });
       if (res.ok) {
         const json = await res.json() as { elements?: OverpassElement[]; remark?: string };
-        // Overpass reports server-side timeouts / memory limits as HTTP 200 with a remark.
+        // Overpass reports server-side timeouts / memory limits as HTTP 200 with a remark. A remark
+        // with no elements means the query didn't run properly, not that nothing is there.
+        const empty = !json.elements?.length;
         if (json.remark && /runtime error/i.test(json.remark)) {
           lastError = new OverpassError(`Overpass runtime error: ${json.remark.slice(0, 200)}`, 200, true);
+        } else if (json.remark && empty) {
+          lastError = new OverpassError(`Overpass remark: ${json.remark.slice(0, 200)}`, 200, true);
         } else {
           return Array.isArray(json.elements) ? json.elements : [];
         }

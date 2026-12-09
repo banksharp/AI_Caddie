@@ -111,3 +111,23 @@ Deno.test('overpass: empty backoff schedule retries immediately; unreadable erro
   const broken = () => new Response(new ReadableStream({ start(c) { c.error(new Error('boom')); } }), { status: 400 });
   await assertRejects(() => overpassQuery('q', { ...opts, fetch: fakeFetch([broken], []) }), OverpassError, 'Overpass HTTP 400: ');
 });
+
+Deno.test('overpass: an empty result with any remark is a failure to retry, not "nothing here"', async () => {
+  const calls: Call[] = [];
+  const els = await overpassQuery('q', {
+    ...opts,
+    fetch: fakeFetch([
+      json({ elements: [], remark: 'runtime remark: Timeout while waiting for a free slot' }),
+      json({ elements: [{ type: 'way', id: 3 }] }),
+    ], calls),
+  });
+  assertEquals([els.map((e) => e.id), calls.length], [[3], 2]);
+  // Results that come with a non-error remark are still used.
+  const withNote = await overpassQuery('q', { ...opts, fetch: fakeFetch([json({ elements: [{ type: 'way', id: 4 }], remark: 'note' })], []) });
+  assertEquals(withNote.map((e) => e.id), [4]);
+  await assertRejects(
+    () => overpassQuery('q', { ...opts, fetch: fakeFetch([json({ elements: [], remark: 'odd' })], []) }),
+    OverpassError,
+    'Overpass remark: odd',
+  );
+});
