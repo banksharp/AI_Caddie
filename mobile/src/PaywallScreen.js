@@ -93,7 +93,7 @@ function periodLabel(product, productId) {
   const unit = product?.subscriptionPeriodUnitIOS;
   const count = Number(product?.subscriptionPeriodNumberIOS) || 1;
   if (unit && unit !== 'empty') return count > 1 ? `${count} ${unit}s` : unit;
-  return PERIOD_FALLBACK[productId] ?? 'period';
+  return PERIOD_FALLBACK[productId];
 }
 
 /** Small, secondary line describing an introductory offer, or null when there isn't one. */
@@ -125,8 +125,8 @@ async function loadProducts() {
   return byId;
 }
 
+// Subscribe is enabled only once store prices have loaded, which needs `iap`.
 async function connectAndPurchase(productId, userId) {
-  if (!iap) throw new Error('In-app purchases not available in this build.');
   if (!userId) throw new Error('You must be signed in to subscribe.');
 
   await iap.initConnection();
@@ -192,16 +192,16 @@ export function PaywallScreen({ onSubscribed, title, subtitle }) {
   const [restoring, setRestoring] = useState(false);
   const [plan, setPlan] = useState('monthly'); // 'monthly' | 'yearly'
   const [products, setProducts] = useState(null); // { [productId]: product } once loaded
-  const [productsError, setProductsError] = useState(null);
+  const [pricesFailed, setPricesFailed] = useState(false);
 
   const fetchPrices = useCallback(async () => {
-    setProductsError(null);
+    setPricesFailed(false);
     try {
       const byId = await loadProducts();
       if (Object.keys(byId).length === 0) throw new Error('No subscriptions found.');
       setProducts(byId);
-    } catch (err) {
-      setProductsError(err?.message || 'Could not load prices.');
+    } catch {
+      setPricesFailed(true);
     }
   }, []);
 
@@ -298,15 +298,15 @@ export function PaywallScreen({ onSubscribed, title, subtitle }) {
         {intro ? <Text style={s.introText}>{intro}</Text> : null}
         {!products ? (
           <View style={s.priceStatus}>
-            {productsError ? (
+            {pricesFailed ? (
               <>
-                <Text style={s.priceError}>Couldn't load subscription prices.</Text>
+                <Text style={s.priceError}>{"Couldn't load subscription prices."}</Text>
                 <TouchableOpacity onPress={fetchPrices} disabled={busy}>
                   <Text style={s.retryText}>Try again</Text>
                 </TouchableOpacity>
               </>
             ) : (
-              <ActivityIndicator color="#2D6A4F" />
+              <ActivityIndicator color="#2D6A4F" accessibilityLabel="Loading prices" />
             )}
           </View>
         ) : null}

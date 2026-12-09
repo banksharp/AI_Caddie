@@ -9,13 +9,12 @@ jest.mock('expo-iap', () => {
 jest.mock('../../../src/SubscriptionContext', () => ({ useSubscription: () => ({ refreshSubscription: jest.fn() }) }));
 jest.mock('../../../src/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 
-it('says purchases are unavailable for both subscribe and restore', async () => {
+it('cannot load prices, so Subscribe stays disabled; Restore says purchases are unavailable', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   render(<PaywallScreen />);
-  await act(async () => fireEvent.press(screen.getByText('Subscribe monthly')));
+  await act(async () => {});
+  expect(screen.getByText("Couldn't load subscription prices.")).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByText('Subscribe')));
   await act(async () => fireEvent.press(screen.getByText('Restore purchases')));
-  expect(alert.mock.calls).toEqual([
-    ['Purchase failed', 'In-app purchases not available in this build.'],
-    ['Restore failed', 'In-app purchases not available in this build.'],
-  ]);
+  expect(alert.mock.calls).toEqual([['Restore failed', 'In-app purchases not available in this build.']]);
 });
