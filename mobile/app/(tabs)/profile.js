@@ -169,7 +169,7 @@ export default function ProfileScreen() {
   if (loading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#2D6A4F" />
+        <ActivityIndicator size="large" color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }

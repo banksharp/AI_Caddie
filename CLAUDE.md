@@ -28,6 +28,20 @@ App Store listing name "Club Sense - Golf"; home-screen name "Club Sense".
   and edge functions with `npx -y deno check <fn>/index.ts` from `supabase/functions`.
 - Don't guess at causes: get real data (DB rows, error text, library source) before fixing.
 
+## Tests (CI: `.github/workflows/ci.yml`)
+
+- App: `cd mobile && npm run lint && npm test`. Jest (jest-expo) with Testing Library, and
+  100% coverage thresholds in `jest.config.js`. Tests live in `mobile/tests/unit/`, mirroring
+  `app/` and `src/` (expo-router treats every file in `app/` as a route, so tests can't sit
+  beside screens). `tests/unit/structure.test.js` fails when a source file has no test.
+  Native modules and Supabase are faked in `tests/setup.js` and `tests/helpers/`.
+  Find UI by label or text, and give icon-only buttons an `accessibilityLabel`.
+- Server: `supabase/scripts/test.sh` (Deno). Edge-function tests are in
+  `supabase/functions/tests/` (mirrored, with `structure_test.ts`), and RLS/database tests
+  run on PGlite in `supabase/tests/db/`. Each function's logic is in `handler.ts`; `index.ts`
+  only calls `Deno.serve(handler)`. Coverage thresholds are 100%.
+- When a branch can't happen, simplify the code rather than test it. Never lower a threshold.
+
 ## Things that must not change
 
 - iOS bundle ID `com.cAIddie.aicaddie` and product IDs `caiddie_pro_monthly` /

@@ -26,7 +26,7 @@ function YardagePanel({ state, green, accuracyYds, quality }) {
     return (
       <View style={s.card}>
         <Text style={s.messageTitle}>Not at this course</Text>
-        <Text style={s.message}>Live yardage starts when you're on the course. Tap the map to measure.</Text>
+        <Text style={s.message}>{"Live yardage starts when you're on the course. Tap the map to measure."}</Text>
       </View>
     );
   }

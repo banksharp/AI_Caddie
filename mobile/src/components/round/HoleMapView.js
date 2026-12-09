@@ -9,10 +9,8 @@ const isPoint = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFin
 const ll = (p) => ({ latitude: p[0], longitude: p[1] });
 const polyLL = (poly) => (Array.isArray(poly) ? poly.filter(isPoint).map(ll) : []);
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-const roundYds = (a, b) => {
-  const y = yardsBetween(a, b);
-  return y == null ? null : Math.round(y);
-};
+// Both points are checked by the callers.
+const roundYds = (a, b) => Math.round(yardsBetween(a, b));
 
 const STYLE = {
   green: { fill: 'rgba(144,238,144,0.35)', stroke: '#B7F0B1' },
@@ -126,8 +124,8 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
   const initialCamera = useRef(camera).current;
 
   const recenter = useCallback(
-    (animated = true) => {
-      if (!camera || !mapRef.current) return;
+    (animated) => {
+      if (!camera) return; // MapView is always rendered, so the ref is set
       if (animated) mapRef.current.animateCamera(camera, { duration: 600 });
       else mapRef.current.setCamera(camera);
     },
@@ -198,7 +196,11 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
             {toTarget != null ? `${toTarget} to target` : 'Target'}
             {targetToGreen != null ? `  ·  ${targetToGreen} to green` : ''}
           </Text>
-          <TouchableOpacity onPress={() => setTarget(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity
+            onPress={() => setTarget(null)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Clear measurement"
+          >
             <Ionicons name="close-circle" size={18} color="#fff" />
           </TouchableOpacity>
         </View>

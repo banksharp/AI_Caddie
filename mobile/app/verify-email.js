@@ -48,7 +48,7 @@ export default function VerifyEmailScreen() {
         </View>
         <Text style={s.title}>Verify Your Email</Text>
         <Text style={s.message}>
-          We've sent a verification link to
+          {"We've sent a verification link to"}
         </Text>
         <Text style={s.email}>{resendEmail || 'your email'}</Text>
         <Text style={s.message}>

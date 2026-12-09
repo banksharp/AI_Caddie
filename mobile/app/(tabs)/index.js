@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   ScrollView, StyleSheet, Alert, ActivityIndicator,
@@ -7,7 +7,6 @@ import * as api from '../../src/api';
 import { useSubscription } from '../../src/SubscriptionContext';
 import { PaywallScreen } from '../../src/PaywallScreen';
 import { useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
 
 export default function CaddieScreen() {
   const { subscriptionActive, loading: subLoading, refreshSubscription } = useSubscription();
@@ -70,7 +69,7 @@ export default function CaddieScreen() {
   if (subLoading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#2D6A4F" />
+        <ActivityIndicator size="large" color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }
@@ -118,7 +117,7 @@ export default function CaddieScreen() {
         </View>
       )}
 
-      {loading && <ActivityIndicator size="large" color="#2D6A4F" style={{ marginTop: 20 }} />}
+      {loading && <ActivityIndicator size="large" color="#2D6A4F" style={{ marginTop: 20 }} accessibilityLabel="Thinking" />}
 
       {!!result && (
         <View style={s.resultCard}>
@@ -189,7 +188,7 @@ export default function CaddieScreen() {
                 {!!(result.data.avoid || []).length && (
                   <View>
                     <Text style={s.sectionTitle}>Avoid</Text>
-                    {(result.data.avoid || []).map((t, idx) => (
+                    {result.data.avoid.map((t, idx) => (
                       <Text key={idx} style={s.bullet}>• {t}</Text>
                     ))}
                   </View>
@@ -198,7 +197,7 @@ export default function CaddieScreen() {
                 {!!(result.data.notes || []).length && (
                   <View>
                     <Text style={s.sectionTitle}>Notes</Text>
-                    {(result.data.notes || []).map((t, idx) => (
+                    {result.data.notes.map((t, idx) => (
                       <Text key={idx} style={s.bullet}>• {t}</Text>
                     ))}
                   </View>

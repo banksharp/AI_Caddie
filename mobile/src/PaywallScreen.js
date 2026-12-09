@@ -33,7 +33,6 @@ function isAlreadyOwnedError(err) {
   return (
     m.includes('already owned') ||
     m.includes('already purchased') ||
-    m.includes('item already owned') ||
     m.includes('already subscribed') ||
     code === 'E_ALREADY_OWNED' ||
     code === 'E_ITEM_ALREADY_OWNED'
@@ -61,9 +60,11 @@ function pickActiveSubscription(purchases) {
   return latest;
 }
 
-/** Used by Restore and by Subscribe only after Apple returns “already owned”. Not run before purchase — that skipped the sheet. */
+/**
+ * Used by Restore and by Subscribe only after Apple returns “already owned”. Not run before purchase — that skipped the sheet.
+ * Both callers have already checked that `iap` is available.
+ */
 async function getTransactionIdForCurrentSubscription() {
-  if (!iap) return null;
   await iap.initConnection();
   await iap.restorePurchases();
 
@@ -83,7 +84,6 @@ async function getTransactionIdForCurrentSubscription() {
 
 async function connectAndPurchase(productId, userId) {
   if (!iap) throw new Error('In-app purchases not available in this build.');
-  if (!productId) throw new Error('Missing subscription product.');
   if (!userId) throw new Error('You must be signed in to subscribe.');
 
   await iap.initConnection();
@@ -227,7 +227,7 @@ export function PaywallScreen({ onSubscribed, title, subtitle }) {
           disabled={purchasing || restoring}
         >
           {purchasing ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color="#fff" accessibilityLabel="Purchasing" />
           ) : (
             <Text style={s.primaryBtnText}>
               {plan === 'yearly' ? 'Subscribe yearly' : 'Subscribe monthly'}

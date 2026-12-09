@@ -29,8 +29,9 @@ function cleanPolygon(poly) {
   return pts;
 }
 
+// Callers pass finite metres (their points are checked first).
 function roundYds(m) {
-  return m == null || !Number.isFinite(m) ? null : Math.round(m / M_PER_YD);
+  return Math.round(m / M_PER_YD);
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +366,7 @@ export function hazardsForShot(golfer, target, hazards, opts) {
       if (a.inPlay !== b.inPlay) return a.inPlay ? -1 : 1;
       const ka = a.inPlay ? a.reachYds : a.distanceYds;
       const kb = b.inPlay ? b.reachYds : b.distanceYds;
-      return (ka ?? Infinity) - (kb ?? Infinity);
+      return ka - kb; // hazards without a polygon were filtered out, so both are numbers
     })
     .slice(0, MAX_HAZARDS);
 }

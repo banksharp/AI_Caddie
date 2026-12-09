@@ -67,7 +67,7 @@ export default function HistoryScreen() {
   if (loading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#2D6A4F" />
+        <ActivityIndicator size="large" color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }
@@ -115,6 +115,7 @@ export default function HistoryScreen() {
                   style={s.deleteBtn}
                   onPress={() => handleDeleteRound(r)}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  accessibilityLabel={`Delete round at ${r.course_name || 'Unnamed Course'}`}
                 >
                   <Ionicons name="trash-outline" size={22} color="#E63946" />
                 </TouchableOpacity>

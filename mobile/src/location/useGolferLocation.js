@@ -83,9 +83,9 @@ export function useGolferLocation({ enabled = false } = {}) {
       setFix(next);
       setNow(Date.now());
     } else if (!timer.current) {
+      // Both cleanups clear this timer, so it only fires while mounted with a fix pending.
       timer.current = setTimeout(() => {
         timer.current = null;
-        if (!mounted.current || !pending.current) return;
         lastEmit.current = Date.now();
         setFix(pending.current);
         setNow(Date.now());

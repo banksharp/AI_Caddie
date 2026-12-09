@@ -44,7 +44,7 @@ function HoleNavigator({
           <TouchableOpacity onPress={onAcceptSuggestion} style={s.bannerBtn}>
             <Text style={s.bannerBtnText}>Switch</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={onDismissSuggestion} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity onPress={onDismissSuggestion} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Dismiss suggestion">
             <Ionicons name="close" size={18} color={colors.muted} />
           </TouchableOpacity>
         </View>

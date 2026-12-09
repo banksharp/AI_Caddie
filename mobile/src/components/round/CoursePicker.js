@@ -229,7 +229,7 @@ export default function CoursePicker({ visible, onClose, onStart }) {
               <View style={s.explain}>
                 <Text style={s.explainTitle}>Use your location?</Text>
                 <Text style={ui.hint}>
-                  Club Sense uses your approximate location once to find golf courses nearby. It isn't stored.
+                  {"Club Sense uses your approximate location once to find golf courses nearby. It isn't stored."}
                   During a round it shows your yardage; location stays on your phone.
                 </Text>
                 <View style={s.explainButtons}>
@@ -268,7 +268,7 @@ export default function CoursePicker({ visible, onClose, onStart }) {
               </TouchableOpacity>
             </View>
 
-            {searching && <ActivityIndicator color={colors.primary} style={s.mt} />}
+            {searching && <ActivityIndicator color={colors.primary} style={s.mt} accessibilityLabel="Searching" />}
             {!!searchError && !searching && <Text style={s.error}>{searchError}</Text>}
             {degraded && !searching && (
               <Text style={s.note}>Course search is busy right now, so only saved courses are shown.</Text>

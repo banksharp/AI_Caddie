@@ -38,6 +38,7 @@ function reducer(state, action) {
   switch (action.type) {
     case 'START':
     case 'RESUME': {
+      // Every source (roundStore, the server resume below, start()) fills all fields.
       const r = action.round;
       if (!r) return { ...idle, status: 'idle' };
       return {
@@ -45,12 +46,12 @@ function reducer(state, action) {
         status: 'active',
         roundId: r.roundId,
         courseId: r.courseId ?? null,
-        courseName: r.courseName ?? '',
+        courseName: r.courseName,
         loopKeys: r.loopKeys ?? null,
         startedAt: r.startedAt ?? null,
-        currentHole: r.currentHole ?? r.startingHole ?? 1,
-        startingHole: r.startingHole ?? 1,
-        holes: r.holes ?? [],
+        currentHole: r.currentHole,
+        startingHole: r.startingHole,
+        holes: r.holes,
         pendingSaves: r.pendingSaves ?? [],
       };
     }
@@ -61,7 +62,7 @@ function reducer(state, action) {
       const flushed = action.flushedIds || [];
       return {
         ...state,
-        holes: action.round?.holes ?? state.holes,
+        holes: action.round.holes,
         pendingSaves: state.pendingSaves.filter(
           (p) => !flushed.includes(p.queueId) && p.hole_number !== action.holeNumber,
         ),
@@ -74,8 +75,6 @@ function reducer(state, action) {
     }
     case 'FINISH':
       return { ...idle, status: 'idle' };
-    default:
-      return state;
   }
 }
 
@@ -94,7 +93,7 @@ function toStored(state) {
 }
 
 function isNetworkError(err) {
-  const msg = String(err?.message || err || '');
+  const msg = String(err?.message ?? err);
   return /network|fetch|timed? ?out|offline|load failed|connection|internet/i.test(msg);
 }
 
@@ -264,10 +263,10 @@ export function useRoundSession() {
 
   const totals = useMemo(() => {
     if (holes.length === 0) return { totalScore: null, totalVsPar: null };
-    const totalScore = holes.reduce((sum, h) => sum + (h.strokes || 0), 0);
+    const totalScore = holes.reduce((sum, h) => sum + h.strokes, 0);
     const withPar = holes.filter((h) => h.par != null);
     const totalPar = withPar.reduce((sum, h) => sum + h.par, 0);
-    const parStrokes = withPar.reduce((sum, h) => sum + (h.strokes || 0), 0);
+    const parStrokes = withPar.reduce((sum, h) => sum + h.strokes, 0);
     return { totalScore, totalVsPar: totalPar > 0 ? parStrokes - totalPar : null };
   }, [holes]);
 

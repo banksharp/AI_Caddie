@@ -24,6 +24,7 @@ export async function loadActiveRound() {
       courseId: parsed.courseId ?? null,
       courseName: parsed.courseName ?? '',
       loopKeys: parsed.loopKeys ?? null,
+      startedAt: parsed.startedAt ?? null,
       currentHole: parsed.currentHole ?? 1,
       startingHole: parsed.startingHole ?? 1,
       holes: Array.isArray(parsed.holes) ? parsed.holes : [],

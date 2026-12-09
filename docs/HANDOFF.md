@@ -14,10 +14,19 @@ Status as of 2026-12-09. Update this file when the status changes.
 GPS course map, live yardage and "Ask Club Sense" shot advice in the Round tab, plus
 iPad width caps on all screens. Contracts and product decisions: `docs/gps-contracts.md`.
 
-Verified on the branch: `npx jest` in mobile/ (47 geo tests), `npx -y deno test
-_shared/__tests__/` in supabase/functions (45 tests), `deno check` on every function,
-and `npx expo export --platform ios` bundles the whole app. Nothing has run on a device
-or against the real AI model.
+Verified on the branch (2026-12-09):
+- **App:** `cd mobile && npm run lint && npm test` passes 440 tests with 100%
+  line/branch/function/statement coverage, enforced in `jest.config.js`. `npx expo export
+  --platform ios` bundles the whole app.
+- **Server:** `supabase/scripts/test.sh` passes, with 100% coverage of the edge functions
+  plus RLS tests for every table. `deno lint` and `deno check` pass.
+- **CI:** `.github/workflows/ci.yml` runs all of the above on every push and PR.
+- **Not yet:** nothing has run on a device or against the real AI model. There are no
+  end-to-end (Detox/Maestro) tests yet.
+
+Migration 006 is applied in production (`docs/applied-migrations.md`), and `course-search`,
+`course-detail` and `shot-recommendation` are deployed. The deployed copies predate the
+`handler.ts` split; their behaviour is the same, so a redeploy can wait for the next change.
 
 Checked against live OpenStreetMap data on 2026-10-01 (provider code run locally with Deno,
 no database): nearby search around Pebble Beach (20 courses), and hole parsing for Pebble
@@ -62,19 +71,23 @@ App pieces:
 
 ## Next steps
 
-1. Review/merge PR #10 (or keep testing on the branch first). Open gap: no test yet for the
-   Photon-fails-then-Nominatim fallback in `OsmProvider.searchByName`.
-2. With the user's OK and a fresh Supabase token: `npx -y supabase@latest migration list --linked`,
-   then `db push --linked` (applies 006), then
-   `functions deploy course-search course-detail shot-recommendation`.
-3. Development build: `cd mobile && npx eas-cli build --platform ios --profile development`
-   (maps/location are new native modules). Consider `npx expo install --fix` first
-   (expo-doctor reports patch drift: expo 54.0.33→~54.0.37, react-native 0.81.4→0.81.5, others).
-4. On-device testing (listed by the round UI engineer): map camera zoom/rotation, tap-to-measure
+1. Review and merge PR #10. The Photon→Nominatim fallback is now tested
+   (`functions/tests/_shared/courseProvider_test.ts`).
+2. Development build, in the user's own Terminal:
+   `cd mobile && npx eas-cli build --platform ios --profile development`.
+   Maps and location are new native modules, so a dev build is needed.
+3. Open questions for the user:
+   - The Round tab's Retry button reloads the course but doesn't ask the server to re-fetch
+     from OpenStreetMap (`refresh: true`). Should it?
+   - The `legal-pages` edge function still serves an old privacy page without the Location
+     section. The app links to the GitHub Pages copy, which has it.
+4. Add a few end-to-end tests (Maestro or Detox) for sign-in, subscribe and a GPS round
+   once a dev build exists.
+5. On-device testing (listed by the round UI engineer): map camera zoom/rotation, tap-to-measure
    vs marker taps, OSM label vs Apple legal label, polygons/circles under the New Architecture,
    location permission flow (denied → Settings → back), airplane mode mid-round, kill/resume,
    offline green setup, two-nines courses, a two-course facility (TPC Sawgrass), name search,
    slow first course fetch, keyboard on small iPhones,
    AI advice as subscriber vs not, Tournament mode. Compare yardages with a rangefinder.
-5. Before release: App Store privacy label → Coarse Location, not linked, app functionality;
+6. Before release: App Store privacy label → Coarse Location, not linked, app functionality;
    bump the app version; add a GPS section to the App Store description.

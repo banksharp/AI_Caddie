@@ -249,8 +249,11 @@ function formatRound(r) {
   const totalStrokes = holes.length > 0
     ? holes.reduce((sum, h) => sum + h.strokes, 0)
     : (r.total_score ?? 0);
-  const totalPar = holes.filter((h) => h.par != null).reduce((sum, h) => sum + h.par, 0);
-  const totalVsPar = totalPar > 0 ? totalStrokes - totalPar : null;
+  // Only holes with a par count toward +/- (same rule as useRoundSession's totals).
+  const withPar = holes.filter((h) => h.par != null);
+  const totalPar = withPar.reduce((sum, h) => sum + h.par, 0);
+  const parStrokes = withPar.reduce((sum, h) => sum + h.strokes, 0);
+  const totalVsPar = totalPar > 0 ? parStrokes - totalPar : null;
 
   return {
     round_id: r.id,

@@ -232,7 +232,7 @@ export default function ShotAdviceCard({
   if (subLoading) {
     return (
       <View style={[s.card, s.centerRow]}>
-        <ActivityIndicator color="#2D6A4F" />
+        <ActivityIndicator color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }
@@ -275,8 +275,8 @@ export default function ShotAdviceCard({
   else if (offline) disabledReason = 'No connection. Try again in a moment.';
   const distanceChanged = !!result && askedAt !== null && center !== null && Math.abs(center - askedAt) > CHANGED_YDS;
 
+  // The button is disabled while loading or when disabledReason is set.
   async function ask() {
-    if (disabledReason || loading) return;
     const id = ++requestRef.current;
     setLoading(true);
     setError(null);
@@ -339,7 +339,7 @@ export default function ShotAdviceCard({
         disabled={!!disabledReason || loading}
       >
         {loading
-          ? <ActivityIndicator color="#fff" />
+          ? <ActivityIndicator color="#fff" accessibilityLabel="Asking Club Sense" />
           : <Text style={s.btnText}>{center !== null && !disabledReason ? `Ask Club Sense · ${center} yds` : 'Ask Club Sense'}</Text>}
       </TouchableOpacity>
       {!!disabledReason && <Text style={s.hint}>{disabledReason}</Text>}
@@ -363,7 +363,7 @@ export default function ShotAdviceCard({
               <Text style={s.warnText}>Distance changed — ask again</Text>
             </View>
           )}
-          <Text style={s.resultTitle}>Club Sense says{askedAt !== null ? ` (${askedAt} yds)` : ''}:</Text>
+          <Text style={s.resultTitle}>Club Sense says ({askedAt} yds):</Text>
           <AdviceResult result={result} />
         </View>
       )}

@@ -3,6 +3,60 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-09: Generated coverage report committed to git (my mistake)
+- **What happened:** commit `af4e6ea` added 58 files under `mobile/coverage/`, and every test run then showed them as changed.
+- **Cause:** I ran `jest --coverage` and committed with a broad `git add`. `.gitignore` had no entry for the folder.
+- **Fix:** `git rm -r --cached mobile/coverage` and added `mobile/coverage/` to `.gitignore`.
+- **Test:** `.gitignore` now covers it, so `git status` stays clean after `npm test`.
+- **Lesson:** check `git status` for generated folders before committing, and ignore a tool's output folder when adding the tool.
+
+## 2026-12-09: A round left open on the phone came back forever
+- **What happened:** `useRoundSession` is meant to drop a locally stored round that is more than 24 hours old with nothing left to sync. It never did, so a round someone forgot to finish reopened on every launch.
+- **Cause:** `roundStore.loadActiveRound()` rebuilt the stored object field by field and left out `startedAt`. The age check (`local.startedAt && …`) was therefore always false.
+- **Fix:** `loadActiveRound` keeps `startedAt`.
+- **Test:** `mobile/tests/unit/src/round/roundStore.test.js` ("round-trips and fills defaults") and `useRoundSession.test.js` ("drops a local round older than 24 hours"). Both fail when `startedAt` is dropped (checked by breaking it).
+- **Lesson:** when a loader copies fields one by one, test the round trip with every field set, not just the defaults.
+
+## 2026-12-09: History and resume showed the wrong +/- when some holes had no par
+- **What happened:** `formatRound` in `mobile/src/api.js` (used by History and by resuming from the server) subtracted the total par from strokes on *every* hole. Holes saved without a par made the score look worse than it was (e.g. +4 instead of +1).
+- **Cause:** the strokes sum wasn't filtered the same way as the par sum. `useRoundSession` already used the right rule, so the live round and History disagreed.
+- **Fix:** only holes with a par count toward +/- in both places.
+- **Test:** `mobile/tests/unit/src/api.test.js` ("getActiveRound returns the newest unfinished round…").
+- **Lesson:** when two places compute the same total, test them against the same example.
+
+## 2026-12-09: Icon-only buttons had no accessibility label
+- **What happened:** VoiceOver had nothing useful to read for the hole-suggestion close button, the map's clear-measurement button, the sign-out header button, the History delete buttons, or several loading spinners.
+- **Cause:** icon-only `TouchableOpacity`s with no `accessibilityLabel`.
+- **Fix:** added labels ("Dismiss suggestion", "Clear measurement", "Sign out", "Delete round at …", "Loading", "Searching", "Purchasing", "Asking Club Sense").
+- **Test:** the app tests find these controls by label (`getByLabelText`), so removing a label fails a test.
+- **Lesson:** find controls in tests by label, the way a person using VoiceOver would. An icon-only button that a test can't find by label is an accessibility bug.
+
+## 2026-12-09: Jest test-isolation gotchas while building the app suite (my mistakes)
+- **What happened:** several app tests passed or failed for the wrong reason:
+  - a `/^Hole 1/` regex also matched "Hole 19";
+  - a persistent `mockImplementation` leaked into later tests, while `clearMocks` only clears call history;
+  - a failed test left an unused `mockResolvedValueOnce` that the next test then picked up;
+  - `settings.js` keeps the Tournament-mode flag in module state across tests;
+  - `jest.isolateModules` with React Native loaded a second React ("Cannot read properties of null (reading 'useReducer')").
+- **Cause:** shared state between tests, and over-broad matchers.
+- **Fix:**
+  - exact text matches;
+  - `mockImplementationOnce` for one-off behaviour;
+  - `setTournamentMode(false)` in `beforeEach`;
+  - a separate test file (`PaywallScreen.noIap.test.js`) where `isolateModules` couldn't work. It's still usable for plain modules (`settings.test.js`) when the testing library is loaded from `@testing-library/react-native/pure` inside the same isolated registry.
+- **Test:** the suite itself. Each case was re-run on its own and in the full run.
+- **Lesson:**
+  - match text exactly;
+  - reset module-level state in `beforeEach`;
+  - don't use `isolateModules` around React Native components.
+
+## 2026-12-09: `npx expo install eslint` picked ESLint 10 and put the config in dependencies
+- **What happened:** ESLint failed with "Cannot find module 'typescript'", and `eslint-config-expo` was listed under `dependencies`.
+- **Cause:** ESLint isn't in Expo's bundled-version list, so `expo install` took the latest release. `eslint-config-expo`'s TypeScript plugin also needs `typescript`.
+- **Fix:** `npm install --save-dev eslint@^9 eslint-config-expo@~10.0.0 typescript@~5.9.2`.
+- **Test:** CI runs `npm ci` and then `npm run lint` (`eslint . --max-warnings 0`).
+- **Lesson:** check where `expo install` put a package and which version it chose for anything Expo doesn't pin.
+
 ## 2026-12-09: Server coverage looked like 84% but most code was never tested
 - **What happened:** `deno coverage` reported 84% for the edge functions, but none of the 11 function entry points, `apple.ts` or `auth.ts` had any tests. Deno only counts files that a test imports.
 - **Cause:** the functions called `Deno.serve` at import time, so tests couldn't import them, and nothing checked for missing test files.

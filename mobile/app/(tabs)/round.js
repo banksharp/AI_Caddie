@@ -46,8 +46,8 @@ function nextUnscored(order, current, scored) {
   return null;
 }
 
+// Only called with two or more holes.
 function stepHole(sortedNumbers, current, delta) {
-  if (sortedNumbers.length === 0) return null;
   const idx = sortedNumbers.indexOf(current);
   if (idx < 0) return sortedNumbers[0];
   return sortedNumbers[(idx + delta + sortedNumbers.length) % sortedNumbers.length];
@@ -56,7 +56,7 @@ function stepHole(sortedNumbers, current, delta) {
 const pinKey = (p) => `${p.loop_key || ''}|${p.hole_number}`;
 function mergePins(base, overrides) {
   const map = new Map((base || []).map((p) => [pinKey(p), p]));
-  for (const p of overrides || []) map.set(pinKey(p), p);
+  for (const p of overrides) map.set(pinKey(p), p);
   return [...map.values()];
 }
 
@@ -105,12 +105,12 @@ function useCourseData(courseId) {
     clearTimeout(pollRef.current.timer);
   }, []);
 
-  const load = useCallback(async ({ refresh = false } = {}) => {
-    if (courseId == null) return;
+  // GpsRound only mounts with a course id.
+  const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
     const cached = await loadCourseCache(courseId);
     if (cached && mountedRef.current) {
-      setState((s) => ({ ...s, detail: s.detail || cached.detail, pins: s.pins.length ? s.pins : cached.pins || [] }));
+      setState((s) => ({ ...s, detail: s.detail || cached.detail, pins: s.pins.length ? s.pins : cached.pins }));
     }
 
     const onProgress = (partial) => {
@@ -118,7 +118,7 @@ function useCourseData(courseId) {
       if (mountedRef.current) setState((s) => ({ ...s, detail: partial }));
     };
     const [d, p] = await Promise.allSettled([
-      getCourseDetail(courseId, { refresh, onProgress }),
+      getCourseDetail(courseId, { onProgress }),
       getUserPins(courseId),
     ]);
     let detail = d.status === 'fulfilled' ? d.value : null;
@@ -155,7 +155,7 @@ function useCourseData(courseId) {
     clearTimeout(pollRef.current.timer);
     if (detail?.status === 'fetching' && pollRef.current.count < 4) {
       pollRef.current.count += 1;
-      pollRef.current.timer = setTimeout(() => loadRef.current?.(), 15000);
+      pollRef.current.timer = setTimeout(() => loadRef.current(), 15000);
     }
   }, [courseId]);
   const loadRef = useRef(null);
@@ -186,7 +186,7 @@ function useScoring({ saveHole, setHole, finish, pendingCount }, order, scoredNu
     if (next != null) setHole(next);
   }, [saveHole, setHole, order, scoredNumbers]);
 
-  const doFinish = useCallback(async (force = false) => {
+  const doFinish = useCallback(async (force) => {
     try {
       await finish({ force });
       Alert.alert('Round Complete', 'Your round has been saved!');
@@ -234,7 +234,7 @@ function RoundHeader({ courseName, totalScore, totalVsPar, pendingCount }) {
         <View style={s.syncBanner}>
           <Ionicons name="cloud-offline-outline" size={16} color={colors.muted} />
           <Text style={s.syncText}>
-            {pendingCount === 1 ? '1 score is' : `${pendingCount} scores are`} saved on this phone and will sync when you're back online.
+            {pendingCount === 1 ? '1 score is' : `${pendingCount} scores are`}{" saved on this phone and will sync when you're back online."}
           </Text>
         </View>
       )}
@@ -345,7 +345,7 @@ function GpsRound({ session, focused }) {
   else if (!position) yardageState = 'locating';
   else if (!nearCourse) yardageState = 'away';
 
-  const shotNumber = golfer && isPoint(hole?.tee) && (yardsBetween(golfer, hole.tee) ?? 999) < 30 ? 1 : 2;
+  const shotNumber = golfer && isPoint(hole?.tee) && yardsBetween(golfer, hole.tee) < 30 ? 1 : 2;
 
   // ── Pins ──
   const [pinMode, setPinMode] = useState(false);
@@ -377,11 +377,11 @@ function GpsRound({ session, focused }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [golfer]);
 
+  // Only reachable from PinSetupBar, which shows with a hole and enables Save after a tap.
   const savePin = useCallback(async ({ par }) => {
-    if (!hole || !pendingCenter) return;
     const args = {
       loopKey: hole.loop_key || '',
-      holeNumber: hole.course_hole_number ?? hole.hole_number,
+      holeNumber: hole.course_hole_number, // holesForRound always sets it
       par,
       center: pendingCenter,
       tee: isPoint(hole.tee) ? hole.tee : null,
@@ -492,7 +492,7 @@ function GpsRound({ session, focused }) {
         )}
         {!course.loading && (course.error || status === 'error') && (
           <View style={s.warnBanner}>
-            <Text style={s.warnText}>Couldn't load the course map. You can tap each green yourself.</Text>
+            <Text style={s.warnText}>{"Couldn't load the course map. You can tap each green yourself."}</Text>
             <TouchableOpacity onPress={() => course.reload()}>
               <Text style={s.warnLink}>Retry</Text>
             </TouchableOpacity>
@@ -509,9 +509,10 @@ function GpsRound({ session, focused }) {
           onPrev={numbers.length > 1 ? () => setHole(stepHole(numbers, holeNumber, -1)) : null}
           onNext={numbers.length > 1 ? () => setHole(stepHole(numbers, holeNumber, 1)) : null}
           suggestion={suggestion}
-          onAcceptSuggestion={() => suggestion && setHole(suggestion.holeNumber)}
+          // Both buttons only show while there is a suggestion.
+          onAcceptSuggestion={() => setHole(suggestion.holeNumber)}
           onDismissSuggestion={() => {
-            if (suggestion) dismissedRef.current.add(suggestion.holeNumber);
+            dismissedRef.current.add(suggestion.holeNumber);
             setSuggestion(null);
           }}
         />
@@ -534,7 +535,7 @@ function GpsRound({ session, focused }) {
         {hasGreen && golfer && (
           <ShotAdviceCard
             distances={summary.green}
-            hole={{ number: holeNumber, par: hole?.par ?? null, length_yds: hole?.length_yds ?? null }}
+            hole={{ number: holeNumber, par: hole.par, length_yds: hole.length_yds }}
             hazards={summary.hazards}
             gpsAccuracyYds={accuracyYds}
             gpsQuality={quality}
@@ -579,7 +580,7 @@ export default function RoundScreen() {
   if (session.status === 'loading') {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading" />
       </View>
     );
   }
