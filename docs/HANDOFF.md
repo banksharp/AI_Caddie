@@ -81,14 +81,14 @@ App pieces:
 2. Development build, in the user's own Terminal:
    `cd mobile && npx eas-cli build --platform ios --profile development`.
    Maps and location are new native modules, so a dev build is needed.
-3. Open questions for the user:
-   - Retry: recommended to leave as is. Retry only shows while the map is loading or after a
-     failed fetch. The server already re-fetches a failed course once its cooldown passes, and
-     it honours `refresh: true` only for maps 7+ days old. A "re-download map" action for
-     courses mapped later in OpenStreetMap would be a separate feature.
-   - `legal-pages`: recommended to make it redirect to the GitHub Pages copies, keeping one
-     privacy policy (the function's copy has no Location section). First check which URL App
-     Store Connect lists as the privacy policy.
+3. Decided 2026-12-09:
+   - Retry stays a plain reload, without `refresh: true`. It only shows while a map is loading
+     or after a failed fetch. The server already re-fetches a failed course after its cooldown,
+     and honours `refresh` only for maps 7+ days old, so forcing it would change nothing.
+   - `legal-pages` now redirects (302) to the GitHub Pages copies, the URLs App Store Connect
+     lists. The stale `supabase/legal-pages/` copies are deleted. It needs a redeploy, along
+     with `course-search`. The privacy page's Location section goes live when PR #10 merges,
+     since Pages serves `main`.
 4. Add a few end-to-end tests (Maestro or Detox) for sign-in, subscribe and a GPS round
    once a dev build exists.
 5. On-device testing (listed by the round UI engineer): map camera zoom/rotation, tap-to-measure

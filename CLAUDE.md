@@ -11,7 +11,8 @@ App Store listing name "Club Sense - Golf"; home-screen name "Club Sense".
 - `supabase/`: Postgres migrations (`migrations/00N_*.sql`) and Deno edge functions
   (`functions/*/index.ts`, shared code in `functions/_shared/`).
 - `docs/`: privacy/terms/support pages served by GitHub Pages from `main`
-  (https://banksharp.github.io/AI_Caddie/...). `supabase/legal-pages/` holds older copies.
+  (https://banksharp.github.io/AI_Caddie/privacy.html is the URL in App Store Connect). These
+  are the only copies: the `legal-pages` edge function just redirects to them.
 - GitHub: `banksharp/AI_Caddie`, default branch `main` (local branch is `master`).
 - Supabase project ref `gnfokeidwbmzgykmwluz` (dashboard name "My cAIddie").
 
