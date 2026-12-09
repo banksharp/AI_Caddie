@@ -47,7 +47,7 @@ Both place gaps from that run are fixed on the branch (2026-12-09), but not depl
 - A search result without a city no longer blanks a saved one.
 - Courses with no town get one from Nominatim reverse geocoding after the reply
   (`_shared/coursePlaces.ts`: background, at most 10 a search, about 1 a second, saved once).
-`course-search` needs a redeploy for both.
+Deployed 2026-12-09.
 The tee chosen for a hole can be a neighbouring hole's tee (affects `tee` only; hole length
 comes from the hole line).
 
@@ -75,8 +75,8 @@ App pieces:
 ## Next steps
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.
-   Next: review and merge PR #10. With the user's OK and a fresh token, redeploy `course-search`
-   (place fixes) and `legal-pages` (redirect).
+   `course-search` (place fixes) and `legal-pages` (redirect) were deployed 2026-12-09 and
+   checked live. Next: review and merge PR #10.
 2. Development build, in the user's own Terminal:
    `cd mobile && npx eas-cli build --platform ios --profile development`.
    Maps and location are new native modules, so a dev build is needed.
@@ -85,8 +85,7 @@ App pieces:
      or after a failed fetch. The server already re-fetches a failed course after its cooldown,
      and honours `refresh` only for maps 7+ days old, so forcing it would change nothing.
    - `legal-pages` now redirects (302) to the GitHub Pages copies, the URLs App Store Connect
-     lists. The stale `supabase/legal-pages/` copies are deleted. It needs a redeploy, along
-     with `course-search`. The privacy page's Location section goes live when PR #10 merges,
+     lists. The stale `supabase/legal-pages/` copies are deleted. Deployed 2026-12-09. The privacy page's Location section goes live when PR #10 merges,
      since Pages serves `main`.
 4. Add a few end-to-end tests (Maestro or Detox) for sign-in, subscribe and a GPS round
    once a dev build exists.
