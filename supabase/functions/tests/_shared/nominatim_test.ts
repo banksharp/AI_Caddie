@@ -46,22 +46,3 @@ Deno.test('nominatim reverse: HTTP errors throw', async () => {
   await assertRejects(() => reverseAddress(1, 2, { fetch: fakeFetch([json({}, 429)], []) }), Error, 'Nominatim HTTP 429');
 });
 
-Deno.test('with LOCATIONIQ_API_KEY set, search and reverse go to LocationIQ (same API), key never in errors', async () => {
-  Deno.env.set('LOCATIONIQ_API_KEY', 'pk.secret');
-  try {
-    const calls: Call[] = [];
-    const results = await searchByName('Pebble Beach', {
-      fetch: fakeFetch([json([{ osm_type: 'way', osm_id: 1, class: 'leisure', type: 'golf_course', lat: '36.5', lon: '-121.9' }])], calls),
-    });
-    assertEquals(results.length, 1);
-    const s = new URL(calls[0].url);
-    assertEquals([s.origin + s.pathname, s.searchParams.get('key'), s.searchParams.get('format')], ['https://us1.locationiq.com/v1/search', 'pk.secret', 'json']);
-    await reverseAddress(36.5, -121.9, { fetch: fakeFetch([json({ address: { city: 'Pebble Beach' } })], calls) });
-    const r = new URL(calls[1].url);
-    assertEquals([r.origin + r.pathname, r.searchParams.get('key'), r.searchParams.get('format'), r.searchParams.get('zoom')], ['https://us1.locationiq.com/v1/reverse', 'pk.secret', 'json', '10']);
-    const err = await assertRejects(() => searchByName('x golf', { fetch: fakeFetch([json({}, 401)], []) }), Error, 'LocationIQ HTTP 401');
-    assert(!err.message.includes('pk.secret'));
-  } finally {
-    Deno.env.delete('LOCATIONIQ_API_KEY');
-  }
-});

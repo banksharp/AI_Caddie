@@ -286,11 +286,11 @@ export default function CoursePicker({ visible, onClose, onStart }) {
                 contentContainerStyle={s.list}
                 ListEmptyComponent={degraded ? null : <Text style={s.note}>No courses found. Try another name.</Text>}
                 ListFooterComponent={
-                  // LocationIQ's free plan requires a visible link back (the server's name search uses it).
+                  // Geoapify's free plan requires a visible link back (the server's name search uses it).
                   <View style={s.credits}>
                     <Text style={s.creditText}>Course data © OpenStreetMap contributors</Text>
-                    <TouchableOpacity onPress={() => Linking.openURL('https://locationiq.com')}>
-                      <Text style={[s.creditText, s.creditLink]}>Search by LocationIQ.com</Text>
+                    <TouchableOpacity onPress={() => Linking.openURL('https://www.geoapify.com/')}>
+                      <Text style={[s.creditText, s.creditLink]}>Powered by Geoapify</Text>
                     </TouchableOpacity>
                   </View>
                 }

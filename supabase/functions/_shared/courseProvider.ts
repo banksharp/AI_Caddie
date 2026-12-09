@@ -3,6 +3,13 @@
 
 import type { LatLng } from './geo.ts';
 import { type NominatimResult, reverseAddress, searchByName as nominatimSearch } from './nominatim.ts';
+import {
+  type GeoapifyFeature,
+  geoapifyKey,
+  type GeoapifyProperties,
+  reverseAddress as geoapifyReverse,
+  searchGolfCourses as geoapifySearch,
+} from './geoapify.ts';
 import { boundaryFromElement, parseGolfFeatures, type ParsedCourse } from './osmGolf.ts';
 import { type OverpassElement, overpassQuery } from './overpass.ts';
 import { type PhotonFeature, searchGolfCourses as photonSearch } from './photon.ts';
@@ -151,6 +158,48 @@ export function nominatimToSummary(r: NominatimResult): CourseSummary | null {
 }
 
 const OSM_TYPES = { N: 'node', W: 'way', R: 'relation' } as const;
+const GEOAPIFY_OSM_TYPES = { n: 'node', w: 'way', r: 'relation' } as const;
+
+/** Geoapify address properties -> place (same rules as addressToPlace). */
+export function geoapifyPlace(p: GeoapifyProperties): Place {
+  const cc = (p.country_code ?? '').toLowerCase();
+  return {
+    city: clean(p.city ?? p.town ?? p.village ?? p.hamlet ?? p.county),
+    region: clean(US_LIKE.has(cc) && p.state_code ? p.state_code : p.state),
+    country: cc ? cc.toUpperCase() : null,
+  };
+}
+
+/** Geoapify Places feature -> course summary, or null without OSM ids or coordinates. Pure; exported for tests. */
+export function geoapifyToSummary(f: GeoapifyFeature): CourseSummary | null {
+  const p = f.properties ?? {};
+  const raw = p.datasource?.raw ?? {};
+  const type = GEOAPIFY_OSM_TYPES[raw.osm_type as keyof typeof GEOAPIFY_OSM_TYPES];
+  if (!type || typeof raw.osm_id !== 'number' || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return null;
+  return {
+    source: 'osm',
+    osm_type: type,
+    osm_id: raw.osm_id,
+    name: clean(p.name) ?? clean(raw.name) ?? DEFAULT_NAME,
+    ...geoapifyPlace(p),
+    center_lat: p.lat as number,
+    center_lng: p.lon as number,
+    bbox_south: null,
+    bbox_west: null,
+    bbox_north: null,
+    bbox_east: null,
+  };
+}
+
+const NAME_FILLER = new Set(['golf', 'course', 'courses', 'club', 'links', 'country', 'the', 'gc', 'cc']);
+
+/** Courses whose names contain every distinctive word of the query come first (stable), duplicates dropped. */
+function matchingFirst(query: string, courses: CourseSummary[]): CourseSummary[] {
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NAME_FILLER.has(w));
+  const unique = [...new Map(courses.map((c) => [`${c.osm_type}/${c.osm_id}`, c])).values()];
+  const matches = (c: CourseSummary) => words.every((w) => c.name.toLowerCase().includes(w));
+  return [...unique.filter(matches), ...unique.filter((c) => !matches(c))];
+}
 
 /** Photon feature -> course summary. Pure; exported for tests. */
 export function photonToSummary(f: PhotonFeature): CourseSummary | null {
@@ -217,10 +266,20 @@ export class OsmProvider implements CourseProvider {
   }
 
   /**
-   * Photon (partial names, biased toward `near`), then Nominatim when Photon fails or finds
-   * nothing. Overpass is not used here: a name regex over a region times out on the public servers.
+   * Geoapify when GEOAPIFY_API_KEY is set (the public servers below refuse Supabase's IPs), then
+   * Photon (partial names, biased toward `near`), then Nominatim when Photon fails or finds nothing. Overpass is not used here: a name regex over a region times out on the public servers.
    */
   async searchByName(query: string, near?: { lat: number; lng: number }): Promise<CourseSummary[]> {
+    const key = geoapifyKey();
+    if (key) {
+      try {
+        const hits = (await geoapifySearch(query, key, { near }))
+          .map(geoapifyToSummary).filter((s): s is CourseSummary => s !== null);
+        if (hits.length) return matchingFirst(query, hits);
+      } catch (err) {
+        console.error('geoapify search failed:', (err as Error).message);
+      }
+    }
     try {
       const hits = (await photonSearch(query, { near }))
         .map(photonToSummary).filter((s): s is CourseSummary => s !== null);
@@ -233,6 +292,11 @@ export class OsmProvider implements CourseProvider {
   }
 
   async placeAt(lat: number, lng: number): Promise<Place | null> {
+    const key = geoapifyKey();
+    if (key) {
+      const props = await geoapifyReverse(lat, lng, key);
+      return props ? geoapifyPlace(props) : null;
+    }
     const address = await reverseAddress(lat, lng);
     return address ? addressToPlace(address) : null;
   }

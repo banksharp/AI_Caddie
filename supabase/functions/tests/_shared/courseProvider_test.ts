@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { addressToPlace, elementsToSummaries, geometryQuery, nominatimToSummary, photonToSummary } from '../../_shared/courseProvider.ts';
+import { addressToPlace, elementsToSummaries, geoapifyPlace, geoapifyToSummary, geometryQuery, nominatimToSummary, photonToSummary } from '../../_shared/courseProvider.ts';
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -175,4 +175,82 @@ Deno.test('placeAt: Nominatim reverse -> place; no address -> null', async () =>
   assertEquals(await getCourseProvider().placeAt(41.66, -93.45), { city: 'Altoona', region: 'IA', country: 'US' });
   serve(on(REVERSE, () => respond({ error: 'Unable to geocode' })));
   assertEquals(await getCourseProvider().placeAt(0, 0), null);
+});
+
+// ── Geoapify (used when GEOAPIFY_API_KEY is set) ──
+const GEO_SEARCH = 'GET https://api.geoapify.com/v1/geocode/search';
+const GEO_PLACES = 'GET https://api.geoapify.com/v2/places';
+const GEO_REVERSE = 'GET https://api.geoapify.com/v1/geocode/reverse';
+const geoCourse = (osm_type: string, osm_id: number, name: string, extra: Record<string, unknown> = {}) =>
+  ({ properties: { name, lat: 36.56, lon: -121.94, city: 'Del Monte Forest', state: 'California', state_code: 'CA', country_code: 'us', datasource: { raw: { osm_type, osm_id } }, ...extra } });
+async function withGeoapify(fn: () => Promise<void>) {
+  Deno.env.set('GEOAPIFY_API_KEY', 'k');
+  try {
+    await fn();
+  } finally {
+    Deno.env.delete('GEOAPIFY_API_KEY');
+  }
+}
+
+Deno.test('geoapifyToSummary: OSM type and id from the raw data; town and state code', () => {
+  const s = geoapifyToSummary(geoCourse('r', 3741806, 'Pebble Beach Golf Course'))!;
+  assertEquals([s.osm_type, s.osm_id, s.name, s.city, s.region, s.country, s.center_lat, s.center_lng, s.bbox_south],
+    ['relation', 3741806, 'Pebble Beach Golf Course', 'Del Monte Forest', 'CA', 'US', 36.56, -121.94, null]);
+  assertEquals(geoapifyToSummary(geoCourse('n', 1, ''))!.osm_type, 'node');
+  assertEquals(geoapifyToSummary(geoCourse('w', 1, '', { name: undefined, datasource: { raw: { osm_type: 'w', osm_id: 1, name: 'Raw Name' } } }))!.name, 'Raw Name');
+  assertEquals(geoapifyToSummary(geoCourse('w', 1, '', { name: undefined }))!.name, 'Golf course');
+  assertEquals(geoapifyToSummary(geoCourse('x', 1, 'A')), null);
+  assertEquals(geoapifyToSummary(geoCourse('w', 'no' as never, 'A')), null);
+  assertEquals(geoapifyToSummary(geoCourse('w', 1, 'A', { lat: undefined })), null);
+  assertEquals(geoapifyToSummary({}), null);
+});
+
+Deno.test('geoapifyPlace: town chain; state codes only for US-style countries', () => {
+  assertEquals(geoapifyPlace({ town: 'Altoona', state: 'Iowa', state_code: 'IA', country_code: 'us' }), { city: 'Altoona', region: 'IA', country: 'US' });
+  assertEquals(geoapifyPlace({ village: 'St Andrews', state: 'Scotland', state_code: 'SCT', country_code: 'gb' }), { city: 'St Andrews', region: 'Scotland', country: 'GB' });
+  assertEquals(geoapifyPlace({ hamlet: 'H', state: 'Ontario', country_code: 'ca' }), { city: 'H', region: 'Ontario', country: 'CA' });
+  assertEquals(geoapifyPlace({ county: 'Polk County' }), { city: 'Polk County', region: null, country: null });
+});
+
+Deno.test('searchByName with a Geoapify key: Geoapify first, matching names first, duplicates dropped', async () => {
+  await withGeoapify(async () => {
+    serve(routes(
+      on(GEO_SEARCH, () => respond({ results: [{ lat: 36.57, lon: -121.95 }] })),
+      on(GEO_PLACES, () => respond({ features: [
+        geoCourse('w', 2, 'The Hay'),
+        geoCourse('r', 1, 'Pebble Beach Golf Course'),
+        geoCourse('r', 1, 'Pebble Beach Golf Course'),
+        geoCourse('x', 9, 'Unusable'),
+      ] })),
+    ));
+    const r = await new OsmProvider().searchByName('pebble beach golf links');
+    assertEquals(r.map((c) => c.name), ['Pebble Beach Golf Course', 'The Hay']);
+    assertEquals(hosts(), ['api.geoapify.com', 'api.geoapify.com']);
+  });
+});
+
+Deno.test('searchByName with a Geoapify key: no hits or an error falls back to Photon', async () => {
+  await withGeoapify(async () => {
+    serve(routes(on(GEO_SEARCH, () => respond({ results: [] })), on(PHOTON, () => respond({ features: [photonHit] }))));
+    assertEquals((await new OsmProvider().searchByName('photon')).map((c) => c.name), ['Photon Links']);
+    const logged: unknown[] = [];
+    const saved = console.error;
+    console.error = (...a: unknown[]) => logged.push(a.join(' '));
+    try {
+      serve(routes(on(GEO_SEARCH, () => respond({}, 401)), on(PHOTON, () => respond({ features: [photonHit] }))));
+      assertEquals((await new OsmProvider().searchByName('photon')).length, 1);
+    } finally {
+      console.error = saved;
+    }
+    assertEquals(logged, ['geoapify search failed: Geoapify HTTP 401']);
+  });
+});
+
+Deno.test('placeAt with a Geoapify key uses Geoapify reverse geocoding', async () => {
+  await withGeoapify(async () => {
+    serve(on(GEO_REVERSE, () => respond({ results: [{ city: 'Pebble Beach', state_code: 'CA', country_code: 'us' }] })));
+    assertEquals(await getCourseProvider().placeAt(36.568, -121.95), { city: 'Pebble Beach', region: 'CA', country: 'US' });
+    serve(on(GEO_REVERSE, () => respond({ results: [] })));
+    assertEquals(await getCourseProvider().placeAt(0, 0), null);
+  });
 });

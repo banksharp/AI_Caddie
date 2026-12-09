@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-09: LocationIQ keys rejected; name search moved to Geoapify
+- **What happened:** the LocationIQ fix for name search never worked. Two freshly created `pk.` tokens, 35 characters with no hidden characters, both got `{"error":"Invalid key"}`, even from the user's own Terminal.
+- **Cause:** unknown, on LocationIQ's side (verified email, no restrictions).
+- **Fix:** removed the LocationIQ path. `_shared/geoapify.ts` uses Geoapify when `GEOAPIFY_API_KEY` is set. It geocodes the name, then lists `sport.golf_course` places within 3 km of up to 3 distinct spots, because neither endpoint alone gives golf-only results with OSM ids worldwide (checked against the live API). Names that match the query come first. Town lookups use Geoapify's reverse geocoding. The app credits "Powered by Geoapify".
+- **Test:** `tests/_shared/geoapify_test.ts`, plus the Geoapify tests in `tests/_shared/courseProvider_test.ts`. Also checked live: Pebble Beach, Torrey Pines, the St Andrews Old Course and Bethpage all return the right OSM ids and towns.
+- **Lesson:** before building on a provider, check a real key and real responses from it. Adding "golf" to a query that already says "course" sent the geocoder to the wrong town (guarded by a test).
+
 ## 2026-12-09: Name search "busy" in production: Photon and Nominatim refuse Supabase's servers
 - **What happened:** on the first device test, every name search (e.g. "Pebble Beach") showed "Course search is busy". The logs show `Photon HTTP 403` and then `Nominatim HTTP 403` on every request.
 - **Cause:** both free public services block Supabase's shared server IP addresses. The same request with the same User-Agent works from a home connection, which is where the name search had been checked. The place lookups (reverse geocoding) hit the same block.

@@ -51,17 +51,17 @@ describe('search', () => {
     }
   });
 
-  it('credits the data and search providers under the results (LocationIQ free plan terms)', async () => {
+  it('credits the data and search providers under the results (Geoapify free plan terms)', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
     render(<CoursePicker {...props} />);
-    expect(screen.queryByText('Search by LocationIQ.com')).toBeNull();
+    expect(screen.queryByText('Powered by Geoapify')).toBeNull();
     await searchFor();
     expect(screen.getByText('Course data © OpenStreetMap contributors')).toBeTruthy();
-    fireEvent.press(screen.getByText('Search by LocationIQ.com'));
-    expect(open).toHaveBeenCalledWith('https://locationiq.com');
+    fireEvent.press(screen.getByText('Powered by Geoapify'));
+    expect(open).toHaveBeenCalledWith('https://www.geoapify.com/');
     courseApi.searchCourses.mockResolvedValueOnce({ courses: [], degraded: false });
     await searchFor();
-    expect(screen.getByText('Search by LocationIQ.com')).toBeTruthy();
+    expect(screen.getByText('Powered by Geoapify')).toBeTruthy();
   });
 
   it('shows a spinner while searching', async () => {
