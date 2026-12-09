@@ -76,11 +76,23 @@ describe('search', () => {
   });
 
   it('degraded results, no results, and errors', async () => {
+    // Busy with nothing saved: one message, not "busy" plus a misleading "No courses found".
     courseApi.searchCourses.mockResolvedValueOnce({ courses: [], degraded: true });
     render(<CoursePicker {...props} />);
     await searchFor();
+    expect(screen.getByText('Course search is busy right now. Try again in a minute.')).toBeTruthy();
+    expect(screen.queryByText('No courses found. Try another name.')).toBeNull();
+    expect(screen.queryByText(/only saved courses are shown/)).toBeNull();
+    // Busy with saved courses: they're listed, with a note.
+    courseApi.searchCourses.mockResolvedValueOnce({ courses: COURSES, degraded: true });
+    await searchFor();
     expect(screen.getByText('Course search is busy right now, so only saved courses are shown.')).toBeTruthy();
+    expect(screen.getByText('Torrey Pines')).toBeTruthy();
+    // Not busy and nothing found.
+    courseApi.searchCourses.mockResolvedValueOnce({ courses: [], degraded: false });
+    await searchFor();
     expect(screen.getByText('No courses found. Try another name.')).toBeTruthy();
+    expect(screen.queryByText(/busy right now/)).toBeNull();
     courseApi.searchCourses.mockRejectedValueOnce(new Error('Too many searches. Wait a moment and try again.'));
     await searchFor();
     expect(screen.getByText('Too many searches. Wait a moment and try again.')).toBeTruthy();

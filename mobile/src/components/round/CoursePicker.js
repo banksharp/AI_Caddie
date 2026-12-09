@@ -271,7 +271,11 @@ export default function CoursePicker({ visible, onClose, onStart }) {
             {searching && <ActivityIndicator color={colors.primary} style={s.mt} accessibilityLabel="Searching" />}
             {!!searchError && !searching && <Text style={s.error}>{searchError}</Text>}
             {degraded && !searching && (
-              <Text style={s.note}>Course search is busy right now, so only saved courses are shown.</Text>
+              <Text style={s.note}>
+                {results?.length
+                  ? 'Course search is busy right now, so only saved courses are shown.'
+                  : 'Course search is busy right now. Try again in a minute.'}
+              </Text>
             )}
 
             {results && !searching && (
@@ -280,7 +284,7 @@ export default function CoursePicker({ visible, onClose, onStart }) {
                 keyExtractor={(c) => String(c.id)}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={s.list}
-                ListEmptyComponent={<Text style={s.note}>No courses found. Try another name.</Text>}
+                ListEmptyComponent={degraded ? null : <Text style={s.note}>No courses found. Try another name.</Text>}
                 ListFooterComponent={
                   // LocationIQ's free plan requires a visible link back (the server's name search uses it).
                   <View style={s.credits}>
