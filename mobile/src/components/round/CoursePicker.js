@@ -46,6 +46,9 @@ const loopLabel = (k) => {
   return k.charAt(0).toUpperCase() + k.slice(1);
 };
 
+// A facility mapped as several full courses (e.g. two 18s) rather than nines: play one of them.
+const hasFullCourses = (models) => models.some((h) => h.loop_key && h.hole_number > 9);
+
 /**
  * Find a course and set up a GPS round.
  * onStart({ courseName, courseId, loopKeys, startingHole }) starts the round.
@@ -152,13 +155,18 @@ export default function CoursePicker({ visible, onClose, onStart }) {
     const pinRows = p.status === 'fulfilled' ? p.value : [];
     setDetail(det);
     setPins(pinRows);
-    const keys = loopKeysOf(buildHoleModels(det, pinRows));
+    const built = buildHoleModels(det, pinRows);
+    const keys = loopKeysOf(built);
     setLoops(keys);
-    setChosenLoops(keys.length > 1 ? keys.slice(0, 2) : []);
+    setChosenLoops(keys.length > 1 ? keys.slice(0, hasFullCourses(built) ? 1 : 2) : []);
     setLoadingCourse(false);
   }
 
   function toggleLoop(k) {
+    if (fullCourses) {
+      setChosenLoops([k]);
+      return;
+    }
     setChosenLoops((cur) => {
       if (cur.includes(k)) return cur.filter((x) => x !== k);
       return cur.length >= 2 ? [cur[1], k] : [...cur, k];
@@ -167,6 +175,7 @@ export default function CoursePicker({ visible, onClose, onStart }) {
 
   const multiLoop = !loadingCourse && loops.length > 1;
   const models = detail ? buildHoleModels(detail, pins) : [];
+  const fullCourses = hasFullCourses(models);
   const roundHoleCount = detail ? holesForRound(models, multiLoop ? chosenLoops : null).length : 18;
   const canStartAt10 = roundHoleCount >= 10;
 
@@ -308,8 +317,10 @@ export default function CoursePicker({ visible, onClose, onStart }) {
 
             {!loadingCourse && multiLoop && (
               <View style={ui.card}>
-                <Text style={s.sectionTitle}>Which nines?</Text>
-                <Text style={[ui.hint, s.mb]}>Pick one or two, in the order you'll play them.</Text>
+                <Text style={s.sectionTitle}>{fullCourses ? 'Which course?' : 'Which nines?'}</Text>
+                <Text style={[ui.hint, s.mb]}>
+                  {fullCourses ? 'Pick the course you are playing.' : "Pick one or two, in the order you'll play them."}
+                </Text>
                 <View style={s.wrap}>
                   {loops.map((k) => {
                     const idx = chosenLoops.indexOf(k);
@@ -317,7 +328,7 @@ export default function CoursePicker({ visible, onClose, onStart }) {
                     return (
                       <TouchableOpacity key={k} style={[s.loopChip, on && ui.chipActive]} onPress={() => toggleLoop(k)}>
                         <Text style={[ui.chipText, on && ui.chipTextActive]}>
-                          {on ? `${idx + 1}. ` : ''}{loopLabel(k)}
+                          {on && !fullCourses ? `${idx + 1}. ` : ''}{loopLabel(k)}
                         </Text>
                       </TouchableOpacity>
                     );

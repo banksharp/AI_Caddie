@@ -6,8 +6,9 @@ contract has to change.
 
 ## Product decisions
 
-- Course data: OpenStreetMap (Overpass + Nominatim), fetched by edge functions and
-  cached in Postgres, once per course. Behind a `courseProvider` interface so a paid
+- Course data: OpenStreetMap, fetched by edge functions and cached in Postgres, once per
+  course. Nearby search and hole geometry come from Overpass; name search from Photon
+  (photon.komoot.io), with Nominatim as the fallback. Behind a `courseProvider` interface so a paid
   source can be added later.
 - When a hole has no green data, the user taps the green on the satellite map; the pin
   is saved privately for that user (`user_hole_pins`) and reused.

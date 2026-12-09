@@ -1,4 +1,4 @@
-// Nominatim (OpenStreetMap geocoder) name search.
+// Nominatim (OpenStreetMap geocoder) name search. Fallback for Photon (see photon.ts).
 // Usage policy: max 1 request/second, a real User-Agent, and no search-as-you-type —
 // the app only calls course-search on submit, and results are cached in `courses`.
 // https://operations.osmfoundation.org/policies/nominatim/
@@ -26,8 +26,9 @@ export async function searchByName(
   q: string,
   opts: { fetch?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<NominatimResult[]> {
+  // "<name> golf course" finds courses that a bare "<name> golf" misses (checked against the live API).
   const params = new URLSearchParams({
-    q: `${q} golf`,
+    q: /\bgolf\b/i.test(q) ? q : `${q} golf course`,
     format: 'jsonv2',
     limit: '10',
     addressdetails: '1',

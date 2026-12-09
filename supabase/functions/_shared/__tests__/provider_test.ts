@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { OverpassError, overpassQuery, qlString, regexEscape } from '../overpass.ts';
 import { isGolfCourse, searchByName } from '../nominatim.ts';
-import { elementsToSummaries, geometryQuery, nominatimToSummary } from '../courseProvider.ts';
+import { searchGolfCourses } from '../photon.ts';
+import { elementsToSummaries, geometryQuery, nominatimToSummary, photonToSummary } from '../courseProvider.ts';
 
 type Call = { url: string; init?: RequestInit };
 function fakeFetch(responses: (() => Response | Promise<Response>)[], calls: Call[]): typeof fetch {
@@ -13,6 +14,7 @@ function fakeFetch(responses: (() => Response | Promise<Response>)[], calls: Cal
   }) as typeof fetch;
 }
 const json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status });
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const opts = { endpoints: ['https://a.test/i', 'https://b.test/i', 'https://c.test/i'], backoffMs: [1, 1, 1] };
 
 Deno.test('overpass: posts data= with User-Agent and returns elements', async () => {
@@ -25,7 +27,7 @@ Deno.test('overpass: posts data= with User-Agent and returns elements', async ()
   assertEquals((calls[0].init?.headers as Record<string, string>)['User-Agent'], 'ClubSense/1.2 (clubsensesupport@gmail.com)');
 });
 
-Deno.test('overpass: rotates endpoints on 429/5xx and runtime-error remarks', async () => {
+Deno.test('overpass: retries the first endpoint, then the mirrors, on 429/5xx and runtime-error remarks', async () => {
   const calls: Call[] = [];
   const els = await overpassQuery('q', {
     ...opts,
@@ -37,7 +39,7 @@ Deno.test('overpass: rotates endpoints on 429/5xx and runtime-error remarks', as
     ], calls),
   });
   assertEquals(els.map((e) => e.id), [2]);
-  assertEquals(calls.map((c) => c.url), ['https://a.test/i', 'https://b.test/i', 'https://c.test/i', 'https://a.test/i']);
+  assertEquals(calls.map((c) => c.url), ['https://a.test/i', 'https://a.test/i', 'https://b.test/i', 'https://c.test/i']);
 });
 
 Deno.test('overpass: 400 fails immediately', async () => {
@@ -92,7 +94,7 @@ Deno.test('nominatim: query format and golf_course filter', async () => {
   assertEquals(results.map((r) => r.osm_id), [1, 3]);
   const url = new URL(calls[0].url);
   assertEquals(url.origin + url.pathname, 'https://nominatim.openstreetmap.org/search');
-  assertEquals(url.searchParams.get('q'), 'Torrey Pines golf');
+  assertEquals(url.searchParams.get('q'), 'Torrey Pines golf course');
   assertEquals(url.searchParams.get('format'), 'jsonv2');
   assertEquals(url.searchParams.get('limit'), '10');
   assertEquals(url.searchParams.get('addressdetails'), '1');
@@ -126,6 +128,42 @@ Deno.test('nominatimToSummary maps address and bbox', () => {
   assertEquals(s.city, 'San Diego');
   assertEquals([s.bbox_south, s.bbox_north, s.bbox_west, s.bbox_east], [32.8, 33.0, -117.3, -117.1]);
   assertEquals(nominatimToSummary({ osm_type: 'area' }), null);
+});
+
+Deno.test('photon: golf_course tag filter, location bias rounded to 2 decimals', async () => {
+  const calls: Call[] = [];
+  const results = await searchGolfCourses('torrey', {
+    near: { lat: 32.89712, lng: -117.24551 },
+    fetch: fakeFetch([json({
+      features: [
+        { properties: { osm_type: 'W', osm_id: 1, osm_key: 'leisure', osm_value: 'golf_course' }, geometry: { coordinates: [-117.25, 32.9] } },
+        { properties: { osm_type: 'N', osm_id: 2, osm_key: 'amenity', osm_value: 'restaurant' }, geometry: { coordinates: [-117.25, 32.9] } },
+      ],
+    })], calls),
+  });
+  assertEquals(results.map((r) => r.properties?.osm_id), [1]);
+  const url = new URL(calls[0].url);
+  assertEquals(url.origin + url.pathname, 'https://photon.komoot.io/api/');
+  assertEquals(url.searchParams.get('q'), 'torrey');
+  assertEquals(url.searchParams.get('osm_tag'), 'leisure:golf_course');
+  assertEquals(url.searchParams.get('lat'), '32.90');
+  assertEquals(url.searchParams.get('lon'), '-117.25');
+});
+
+Deno.test('photonToSummary maps type, address and extent', () => {
+  const s = photonToSummary({
+    properties: {
+      osm_type: 'W', osm_id: 35679036, name: 'Torrey Pines South Course', city: 'La Jolla', state: 'CA', countrycode: 'US',
+      extent: [-117.3, 33.0, -117.1, 32.8],
+    },
+    geometry: { coordinates: [-117.2455, 32.8969] },
+  })!;
+  assertEquals([s.osm_type, s.osm_id, s.name, s.city, s.region, s.country], ['way', 35679036, 'Torrey Pines South Course', 'La Jolla', 'CA', 'US']);
+  assertEquals([s.bbox_south, s.bbox_north, s.bbox_west, s.bbox_east], [32.8, 33.0, -117.3, -117.1]);
+  assertEquals([s.center_lat, round(s.center_lng)], [32.9, -117.2]);
+  const node = photonToSummary({ properties: { osm_type: 'N', osm_id: 2 }, geometry: { coordinates: [-73.44, 40.74] } })!;
+  assertEquals([node.osm_type, node.center_lat, node.center_lng, node.bbox_south, node.name], ['node', 40.74, -73.44, null, 'Golf course']);
+  assertEquals(photonToSummary({ properties: { osm_type: 'X', osm_id: 3 }, geometry: { coordinates: [0, 0] } }), null);
 });
 
 Deno.test('geometryQuery pads the bbox and includes the boundary element', () => {

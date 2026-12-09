@@ -4,7 +4,8 @@
 import type { LatLng } from './geo.ts';
 import { searchByName as nominatimSearch, type NominatimResult } from './nominatim.ts';
 import { boundaryFromElement, parseGolfFeatures, type ParsedCourse } from './osmGolf.ts';
-import { type OverpassElement, overpassQuery, qlString, regexEscape } from './overpass.ts';
+import { type OverpassElement, overpassQuery } from './overpass.ts';
+import { type PhotonFeature, searchGolfCourses as photonSearch } from './photon.ts';
 
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
 
@@ -47,7 +48,6 @@ export interface CourseProvider {
 }
 
 const DEFAULT_NAME = 'Golf course';
-const NAME_SEARCH_RADIUS_M = 150_000;
 const BBOX_PAD_M = 150;
 const NO_BBOX_RADIUS_M = 1200;
 
@@ -134,9 +134,37 @@ export function nominatimToSummary(r: NominatimResult): CourseSummary | null {
   };
 }
 
-function nearbyQuery(lat: number, lng: number, radiusM: number, nameFilter = ''): string {
+const OSM_TYPES = { N: 'node', W: 'way', R: 'relation' } as const;
+
+/** Photon feature -> course summary. Pure; exported for tests. */
+export function photonToSummary(f: PhotonFeature): CourseSummary | null {
+  const p = f.properties ?? {};
+  const type = OSM_TYPES[p.osm_type as keyof typeof OSM_TYPES];
+  const [lng, lat] = f.geometry?.coordinates ?? [];
+  if (!type || typeof p.osm_id !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const ext = p.extent ?? [];
+  const hasBox = ext.length === 4 && ext.every(Number.isFinite);
+  const [west, north, east, south] = ext;
+  return {
+    source: 'osm',
+    osm_type: type,
+    osm_id: p.osm_id,
+    name: clean(p.name) ?? DEFAULT_NAME,
+    city: clean(p.city),
+    region: clean(p.state),
+    country: clean(p.countrycode)?.toUpperCase() ?? null,
+    center_lat: hasBox ? (south + north) / 2 : lat,
+    center_lng: hasBox ? (west + east) / 2 : lng,
+    bbox_south: hasBox ? south : null,
+    bbox_west: hasBox ? west : null,
+    bbox_north: hasBox ? north : null,
+    bbox_east: hasBox ? east : null,
+  };
+}
+
+function nearbyQuery(lat: number, lng: number, radiusM: number): string {
   const around = `(around:${Math.round(radiusM)},${fin(lat)},${fin(lng)})`;
-  const sel = `["leisure"="golf_course"]${nameFilter}`;
+  const sel = `["leisure"="golf_course"]`;
   // Nodes printed with coordinates; ways/relations print tags + bounds only (small response).
   return `[out:json][timeout:25];node${sel}${around};out;` +
     `(way${sel}${around};relation${sel}${around};);out tags bb;`;
@@ -172,14 +200,17 @@ export class OsmProvider implements CourseProvider {
     return elementsToSummaries(await overpassQuery(nearbyQuery(lat, lng, radiusM)));
   }
 
-  /** With a location: Overpass name match within 150 km. Without one (or no hits): Nominatim. */
+  /**
+   * Photon (partial names, biased toward `near`), then Nominatim when Photon fails or finds
+   * nothing. Overpass is not used here: a name regex over a region times out on the public servers.
+   */
   async searchByName(query: string, near?: { lat: number; lng: number }): Promise<CourseSummary[]> {
-    if (near) {
-      const filter = `["name"~"${qlString(regexEscape(query))}",i]`;
-      const hits = elementsToSummaries(
-        await overpassQuery(nearbyQuery(near.lat, near.lng, NAME_SEARCH_RADIUS_M, filter)),
-      );
+    try {
+      const hits = (await photonSearch(query, { near }))
+        .map(photonToSummary).filter((s): s is CourseSummary => s !== null);
       if (hits.length) return hits;
+    } catch (err) {
+      console.error('photon search failed:', (err as Error).message);
     }
     const results = await nominatimSearch(query);
     return results.map(nominatimToSummary).filter((s): s is CourseSummary => s !== null);

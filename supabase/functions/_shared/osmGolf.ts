@@ -250,6 +250,7 @@ function parseIntTag(v: string | undefined, min: number, max: number): number | 
 interface HoleCandidate {
   row: CourseHoleRow;
   osmId: number;
+  name: string;
   mid: LatLng;
   hasGreen: boolean;
   hasExplicitLoop: boolean;
@@ -271,9 +272,14 @@ export function parseGolfFeatures(
 
   // Rule 1: keep golf features inside the boundary (+~30 m). natural=water is exempt: a lake
   // whose centroid lies outside the course can still border a hole; rule 5's distance test
-  // keeps only water near a hole.
+  // keeps only water near a hole. A hole line must lie inside along its whole length: where courses
+  // adjoin (St Andrews), a neighbour's hole can have its midpoint inside this course's boundary.
   if (boundary && boundary.length) {
-    features = features.filter((f) => !f.isGolf || insideBoundary(refPoint(f), boundary));
+    features = features.filter((f) => {
+      if (!f.isGolf) return true;
+      if (f.kind === 'hole' && f.line) return f.line.every((p) => insideBoundary(p, boundary));
+      return insideBoundary(refPoint(f), boundary);
+    });
   }
 
   const greens = features.filter((f) => f.kind === 'green' && f.ring);
@@ -374,6 +380,7 @@ export function parseGolfFeatures(
 
     candidates.push({
       osmId: f.osmId,
+      name: f.tags.name ?? '',
       mid: vertexMean(line),
       hasGreen: green !== null,
       hasExplicitLoop: loopName !== '',
@@ -432,10 +439,19 @@ export function parseGolfFeatures(
   return { holes, unassignedGreens, status };
 }
 
+/** "Stadium 7" for hole 7 -> "Stadium". Null when the name isn't "<course> <hole number>". */
+function loopFromHoleName(name: string, holeNumber: number): string | null {
+  const m = name.trim().match(/^(.*?)[\s#-]*0*(\d+)$/);
+  if (!m || Number(m[2]) !== holeNumber) return null;
+  const prefix = m[1].replace(/\s*\b(hole|no\.?)$/i, '').trim();
+  return prefix ? prefix.slice(0, 40) : null;
+}
+
 /**
  * Rule 7: courses with several loops (e.g. 27 holes as three nines all numbered 1-9) often
  * map hole numbers more than once without golf:course:name. When at least
- * MIN_DUPLICATES_FOR_LOOPS hole numbers repeat among unlabeled holes, cluster those holes
+ * MIN_DUPLICATES_FOR_LOOPS hole numbers repeat among unlabeled holes, label them from their
+ * hole names when those name the course; otherwise cluster those holes
  * spatially into k loops (k = highest repeat count) using k-means on hole midpoints, seeded
  * with the instances of the most-repeated hole number, and label them 'A', 'B', ... in seed
  * OSM-id order. One or two stray duplicates are treated as mapping errors and deduplicated
@@ -451,6 +467,16 @@ function assignInferredLoops(candidates: HoleCandidate[]) {
   }
   const duplicated = [...byNumber.entries()].filter(([, l]) => l.length > 1);
   if (duplicated.length < MIN_DUPLICATES_FOR_LOOPS) return;
+
+  // Hole names like "Stadium 7" / "Valley 7" say which course a hole belongs to. Use them when
+  // every hole has one and no hole number repeats within a name; that beats guessing from
+  // position, which mixes up courses that interleave (TPC Sawgrass).
+  const named = unlabeled.map((c) => loopFromHoleName(c.name, c.row.hole_number));
+  const keys = new Set(unlabeled.map((c, i) => `${named[i]}\u0000${c.row.hole_number}`));
+  if (named.every((n) => n !== null) && new Set(named).size > 1 && keys.size === unlabeled.length) {
+    unlabeled.forEach((c, i) => (c.row.loop_key = named[i]!));
+    return;
+  }
 
   const k = Math.max(...duplicated.map(([, l]) => l.length));
   const seedGroup = duplicated

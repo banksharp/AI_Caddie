@@ -72,7 +72,7 @@ OpenStreetMap data cached in Postgres, tap-to-set greens when a course has no da
 map/yardage free and AI advice Pro, casual-play label plus a Tournament mode switch.
 
 Work was split across four parallel agents (files per owner):
-- Server courses: `supabase/migrations/006_courses_gps.sql`, `_shared/{auth,geo,overpass,nominatim,osmGolf,courseProvider}.ts`,
+- Server courses: `supabase/migrations/006_courses_gps.sql`, `_shared/{auth,geo,overpass,photon,nominatim,osmGolf,courseProvider}.ts`,
   `functions/course-search`, `functions/course-detail`, `_shared/__tests__/`.
 - AI: `functions/shot-recommendation/`, additions to `_shared/ai.ts`, `mobile/src/shotApi.js`,
   `mobile/src/settings.js` (Tournament mode), `mobile/src/components/round/ShotAdviceCard.js`, a switch in profile.js.

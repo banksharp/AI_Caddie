@@ -1,4 +1,4 @@
-// Overpass API client with endpoint rotation, per-request timeout, and retry with backoff.
+// Overpass API client with endpoint fallback, per-request timeout, and retry with backoff.
 // Public Overpass instances are shared, rate-limited infrastructure: keep queries small,
 // cache results (courses are fetched once and stored in Postgres), and back off on 429.
 
@@ -77,7 +77,9 @@ export async function overpassQuery(ql: string, opts: OverpassOptions = {}): Pro
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const remaining = budgetMs - (Date.now() - started);
     if (remaining <= 0) break;
-    const endpoint = endpoints[attempt % endpoints.length];
+    // The first endpoint gets two tries before the mirrors: its 429/504s are usually brief, while
+    // a mirror that is down hangs until the timeout and can use up the rest of the budget.
+    const endpoint = endpoints[Math.max(0, attempt - 1) % endpoints.length];
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, remaining));
     try {

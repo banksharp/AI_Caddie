@@ -121,6 +121,40 @@ Deno.test('explicit golf:course:name becomes loop_key', () => {
   assertEquals(r.holes.find((h) => h.osm_way_id === 101)!.loop_key, 'North');
 });
 
+Deno.test("a neighbouring course's hole that crosses the boundary is left out", () => {
+  const geom = (pts: [number, number][]) => pts.map((p) => {
+    const [lat, lon] = P.unproject(p);
+    return { lat, lon };
+  });
+  const hole = (id: number, ref: string, pts: [number, number][]): OverpassElement => (
+    { type: 'way', id, tags: { golf: 'hole', ref }, geometry: geom(pts) }
+  );
+  const boundary = boundaryFromElement({ type: 'way', id: 1, geometry: geom([[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]]) });
+  const r = parseGolfFeatures([
+    hole(10, '1', [[50, 50], [50, 350]]),
+    hole(11, '2', [[390, 50], [420, 350]]), // drifts 20 m outside: within the buffer
+    hole(12, '1', [[-100, 200], [300, 200]]), // midpoint inside, tee 100 m outside
+  ], boundary);
+  assertEquals(r.holes.map((h) => h.osm_way_id), [10, 11]);
+});
+
+Deno.test('duplicate hole numbers are split by course name in the hole names', () => {
+  const line = (x: number) => [[x, 0], [x, 300]].map((p) => {
+    const [lat, lon] = P.unproject(p as [number, number]);
+    return { lat, lon };
+  });
+  // The two courses interleave east to west, so position alone would mix them up.
+  const holes = (names: (n: number) => [string, string]): OverpassElement[] =>
+    [1, 2, 3].flatMap((n) => names(n).map((name, i): OverpassElement => (
+      { type: 'way', id: n * 10 + i, tags: { golf: 'hole', ref: String(n), name }, geometry: line((n * 2 + (n % 2 ? i : 1 - i)) * 100) }
+    )));
+  const r = parseGolfFeatures(holes((n) => [`Stadium ${n}`, `Valley Hole #${n}`]), null);
+  assertEquals(r.holes.map((h) => `${h.loop_key} ${h.hole_number}`), ['Stadium 1', 'Stadium 2', 'Stadium 3', 'Valley 1', 'Valley 2', 'Valley 3']);
+  // Names without a course ("Hole 3") fall back to clustering by position.
+  const generic = parseGolfFeatures(holes((n) => [`Hole ${n}`, `Hole ${n}`]), null);
+  assertEquals([...new Set(generic.holes.map((h) => h.loop_key))], ['A', 'B']);
+});
+
 Deno.test('assembleRings joins split outer ways', () => {
   const rings = assembleRings([[[0, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1]]]);
   assertEquals(rings.length, 1);
