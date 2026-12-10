@@ -213,6 +213,7 @@ Deno.test('assembleRings: reverses ways to join them; keeps open chains of 3+ po
   const rings = assembleRings([[[0, 0], [0, 1]], [[1, 1], [0, 1]], [[1, 1], [0, 0]]]);
   assertEquals(rings, [[[0, 0], [0, 1], [1, 1], [0, 0]]]);
   assertEquals(assembleRings([[[0, 0], [0, 1], [0, 2]], [[5, 5], [6, 6]], [[9, 9]]]), [[[0, 0], [0, 1], [0, 2]]]);
+  assertEquals(assembleRings([]), []);
 });
 
 Deno.test('feature extraction: odd elements are ignored rather than breaking the parse', () => {

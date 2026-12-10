@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { geoapifyKey, reverseAddress, searchGolfCourses } from '../../_shared/geoapify.ts';
+import { geoapifyKey, golfCoursesNear, reverseAddress, searchGolfCourses } from '../../_shared/geoapify.ts';
 import { type Call, fakeFetch, json } from '../helpers/fakeFetch.ts';
 
 const KEY = 'test-geoapify-key';
@@ -89,4 +89,20 @@ Deno.test('reverseAddress: the first result at a point, or null', async () => {
   );
   assertEquals(await reverseAddress(0, 0, KEY, { fetch: fakeFetch([json({ results: [] })], []) }), null);
   assertEquals(await reverseAddress(0, 0, KEY, { fetch: fakeFetch([json({})], []) }), null);
+});
+
+Deno.test('golfCoursesNear: golf courses inside a circle, nearest first', async () => {
+  const calls: Call[] = [];
+  const places = await golfCoursesNear(36.57, -121.95, 33000, KEY, {
+    fetch: fakeFetch([json({ features: [course(1, 'Pebble Beach Golf Course'), course(2, 'The Hay')] })], calls),
+  });
+  assertEquals(places.map((p) => p.properties?.name), ['Pebble Beach Golf Course', 'The Hay']);
+  const u = new URL(calls[0].url);
+  assertEquals(u.origin + u.pathname, 'https://api.geoapify.com/v2/places');
+  assertEquals(
+    [u.searchParams.get('categories'), u.searchParams.get('filter'), u.searchParams.get('bias'), u.searchParams.get('limit')],
+    ['sport.golf_course', 'circle:-121.95,36.57,33000', 'proximity:-121.95,36.57', '200'],
+  );
+  // No features field -> empty list.
+  assertEquals(await golfCoursesNear(0, 0, 1000, KEY, { fetch: fakeFetch([json({})], []) }), []);
 });

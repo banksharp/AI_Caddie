@@ -99,6 +99,23 @@ export async function searchGolfCourses(
   return features;
 }
 
+/** Golf courses (Places features) within `radiusM` of a point, nearest first. */
+export async function golfCoursesNear(
+  lat: number,
+  lng: number,
+  radiusM: number,
+  key: string,
+  opts: FetchOpts = {},
+): Promise<GeoapifyFeature[]> {
+  const places = await getJson('/v2/places', {
+    categories: 'sport.golf_course',
+    filter: `circle:${lng},${lat},${Math.round(radiusM)}`,
+    bias: `proximity:${lng},${lat}`,
+    limit: '200',
+  }, key, opts);
+  return (places.features as GeoapifyFeature[] | undefined) ?? [];
+}
+
 /** The address properties at a point (town level), or null when there is none. */
 export async function reverseAddress(lat: number, lng: number, key: string, opts: FetchOpts = {}): Promise<GeoapifyProperties | null> {
   const body = await getJson('/v1/geocode/reverse', { lat: lat.toFixed(5), lon: lng.toFixed(5), format: 'json' }, key, opts);

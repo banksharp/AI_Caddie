@@ -67,6 +67,7 @@ Deno.test('geometryQuery pads the bbox and includes the boundary element', () =>
 // ── OsmProvider, through the fake network ──
 import { calls as netCalls, json as respond, on, quiet, routes, serve } from '../helpers/fake.ts';
 import { getCourseProvider, OsmProvider } from '../../_shared/courseProvider.ts';
+import { OverpassError } from '../../_shared/overpass.ts';
 
 Deno.env.set('OVERPASS_ENDPOINTS', 'https://overpass.test/i');
 const PHOTON = 'GET https://photon.komoot.io/api/';
@@ -153,10 +154,48 @@ Deno.test('photonToSummary: missing properties or geometry -> null', () => {
 });
 
 Deno.test('fetchCourseGeometry: relation boundaries are looked up by type and id', async () => {
-  serve(on('POST https://overpass.test/i', () => respond({ elements: [] })));
+  serve(on('POST https://overpass.test/i', () => respond({ elements: [{ type: 'relation', id: 9, tags: { leisure: 'golf_course' }, members: [] }] })));
   const g = await new OsmProvider().fetchCourseGeometry({ osm_type: 'relation', osm_id: 9, center_lat: 0, center_lng: 0, bbox_south: null, bbox_west: null, bbox_north: null, bbox_east: null });
   assertEquals(g.boundary, null);
   assert(decodeURIComponent(String(netCalls[0].body)).includes('relation(9);'));
+});
+
+Deno.test('fetchCourseGeometry: a reply without the requested course is a failed fetch, not "no hole data"', async () => {
+  // The query asks for the course element by id, so a real answer always includes it. A busy
+  // Overpass server can answer with nothing, which used to be saved as "none" for 30 days.
+  serve(on('POST https://overpass.test/i', () => respond({ elements: [] })));
+  const ref = { osm_type: 'relation' as const, osm_id: 9, center_lat: 0, center_lng: 0, bbox_south: null, bbox_west: null, bbox_north: null, bbox_east: null };
+  const err = await assertRejects(() => new OsmProvider().fetchCourseGeometry(ref), OverpassError, 'missing the course');
+  assertEquals(err.retryable, true);
+  // A node course has no element to check: an empty reply is just a course without mapped holes.
+  assertEquals((await new OsmProvider().fetchCourseGeometry({ ...ref, osm_type: 'node' })).status, 'none');
+});
+
+Deno.test('searchNearby with a Geoapify key: Geoapify Places inside the radius', async () => {
+  await withGeoapify(async () => {
+    serve(on(GEO_PLACES, () => respond({ features: [geoCourse('w', 2, 'The Hay'), geoCourse('x', 9, 'Unusable')] })));
+    const r = await getCourseProvider().searchNearby(36.57, -121.95, 33000);
+    assertEquals(r.map((c) => [c.osm_type, c.osm_id, c.name]), [['way', 2, 'The Hay']]);
+    assertEquals(netCalls[0].url.searchParams.get('filter'), 'circle:-121.95,36.57,33000');
+  });
+});
+
+Deno.test('searchNearby with a Geoapify key: no hits or an error falls back to Overpass', async () => {
+  await withGeoapify(async () => {
+    const overpass = on('POST https://overpass.test/i', () => respond({ elements: [{ type: 'node', id: 3, lat: 1, lon: 2, tags: { leisure: 'golf_course', name: 'N' } }] }));
+    serve(routes(on(GEO_PLACES, () => respond({ features: [] })), overpass));
+    assertEquals((await getCourseProvider().searchNearby(1, 2, 5000)).map((c) => c.name), ['N']);
+    const logged: unknown[] = [];
+    const saved = console.error;
+    console.error = (...a: unknown[]) => logged.push(a.join(' '));
+    try {
+      serve(routes(on(GEO_PLACES, () => respond({}, 500)), overpass));
+      assertEquals((await getCourseProvider().searchNearby(1, 2, 5000)).map((c) => c.name), ['N']);
+    } finally {
+      console.error = saved;
+    }
+    assertEquals(logged, ['geoapify nearby failed: Geoapify HTTP 500']);
+  });
 });
 
 Deno.test('addressToPlace: city chain down to county; US-style regions use the state code', () => {

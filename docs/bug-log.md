@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-10: Busy Overpass saved "no hole data" for Pebble Beach; Courses near me found nothing
+- **What happened:** on device, Pebble Beach (fully mapped in OpenStreetMap: 18 holes, 22 greens) opened with tap-to-set greens, and Courses near me found 0 courses. Both rows were stored as successful empty answers (`hole_data_status = 'none'`, a search cell with no course ids), with no error recorded.
+- **Cause:** the public Overpass server was overloaded (map queries timed out at 30 s twice from here) and sometimes answers with no elements instead of an error. An empty answer was trusted. Also, name search results (Geoapify/Photon) have no bbox and the upsert overwrote any saved bbox with null, so map queries fell back to a 1.2 km circle.
+- **Fix:** a map reply that is missing the course element it asked for by id is now a retryable error, not "none". Map queries get 45 s per try and 100 s overall. Courses near me uses Geoapify Places first, then Overpass. The upsert keeps a saved bbox when the new result has none.
+- **Test:** `tests/_shared/courseProvider_test.ts` ("a reply without the requested course is a failed fetch", "searchNearby with a Geoapify key ..."), `tests/_shared/geoapify_test.ts` (golfCoursesNear), `tests/course-search/handler_test.ts` ("keeps the outline already saved"). Broke the guard briefly and confirmed the test fails.
+- **Lesson:** never treat an empty reply from a shared public service as "nothing here" when the request names something that must exist. Check the reply contains it. Repeated pattern: the empty-cell entry of 2026-12-09 was the same mistake on the search side.
+
 ## 2026-12-09: LocationIQ keys rejected; name search moved to Geoapify
 - **What happened:** the LocationIQ fix for name search never worked. Two freshly created `pk.` tokens, 35 characters with no hidden characters, both got `{"error":"Invalid key"}`, even from the user's own Terminal.
 - **Cause:** unknown, on LocationIQ's side (verified email, no restrictions).

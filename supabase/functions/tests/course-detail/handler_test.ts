@@ -126,7 +126,7 @@ Deno.test('course-detail: a failed first fetch becomes error (503) and records t
 
 Deno.test('course-detail: a failed refresh keeps the cached holes', async () => {
   const old = course({ hole_data_status: 'partial', geometry_fetched_at: ago(200) });
-  serve(routes(authRoute, courses(old), claim(true), overpass(json({ elements: [] })), replace(pgError('write failed')), patch, holes()));
+  serve(routes(authRoute, courses(old), claim(true), overpass(json({ elements: [{ type: 'way', id: 77, geometry: [] }] })), replace(pgError('write failed')), patch, holes()));
   const r = await post({ course_id: 1 });
   assertEquals([r.status, r.body.status], [200, 'partial']);
   assertEquals((calls.find((c) => c.method === 'PATCH')!.body as any).hole_data_status, 'partial');

@@ -6,12 +6,13 @@ import { type NominatimResult, reverseAddress, searchByName as nominatimSearch }
 import {
   type GeoapifyFeature,
   geoapifyKey,
+  golfCoursesNear as geoapifyNear,
   type GeoapifyProperties,
   reverseAddress as geoapifyReverse,
   searchGolfCourses as geoapifySearch,
 } from './geoapify.ts';
 import { boundaryFromElement, parseGolfFeatures, type ParsedCourse } from './osmGolf.ts';
-import { type OverpassElement, overpassQuery } from './overpass.ts';
+import { type OverpassElement, OverpassError, overpassQuery } from './overpass.ts';
 import { type PhotonFeature, searchGolfCourses as photonSearch } from './photon.ts';
 
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
@@ -66,6 +67,8 @@ export interface CourseProvider {
 const DEFAULT_NAME = 'Golf course';
 const BBOX_PAD_M = 150;
 const NO_BBOX_RADIUS_M = 1200;
+/** Course map queries are big: busy public servers queue them, so allow longer than searches (the fetch claim lasts 2 minutes). */
+const GEOMETRY_TIMEOUTS = { timeoutMs: 45_000, budgetMs: 100_000 };
 
 const fin = (n: number) => n.toFixed(6);
 const clean = (s: string | undefined | null) => {
@@ -261,7 +264,18 @@ export function geometryQuery(course: CourseRef): string {
 }
 
 export class OsmProvider implements CourseProvider {
+  /** Geoapify Places when GEOAPIFY_API_KEY is set (public Overpass is often too busy), else Overpass. */
   async searchNearby(lat: number, lng: number, radiusM: number): Promise<CourseSummary[]> {
+    const key = geoapifyKey();
+    if (key) {
+      try {
+        const hits = (await geoapifyNear(lat, lng, radiusM, key))
+          .map(geoapifyToSummary).filter((s): s is CourseSummary => s !== null);
+        if (hits.length) return hits;
+      } catch (err) {
+        console.error('geoapify nearby failed:', (err as Error).message);
+      }
+    }
     return elementsToSummaries(await overpassQuery(nearbyQuery(lat, lng, radiusM)));
   }
 
@@ -302,11 +316,15 @@ export class OsmProvider implements CourseProvider {
   }
 
   async fetchCourseGeometry(course: CourseRef): Promise<CourseGeometry> {
-    const elements = await overpassQuery(geometryQuery(course));
+    const elements = await overpassQuery(geometryQuery(course), GEOMETRY_TIMEOUTS);
     let boundary: LatLng[][] | null = null;
     let boundaryId: string | undefined;
     if ((course.osm_type === 'way' || course.osm_type === 'relation') && course.osm_id) {
       const el = elements.find((e) => e.type === course.osm_type && e.id === course.osm_id);
+      // The query asks for this element by id, so a real answer includes it. Without it the
+      // server answered badly (busy Overpass can return nothing): fail so it's retried, rather
+      // than saving "no hole data" for 30 days.
+      if (!el) throw new OverpassError('Overpass reply is missing the course', 200, true);
       boundary = boundaryFromElement(el);
       boundaryId = `${course.osm_type === 'way' ? 'w' : 'r'}${course.osm_id}`;
     }

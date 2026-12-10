@@ -108,26 +108,37 @@ async function dbByName(db: Client, query: string, near: { lat: number; lng: num
 }
 
 /** Upserts provider results into the shared cache and returns their rows. */
+const PLACE = ['city', 'region', 'country'] as const;
+const BBOX = ['bbox_south', 'bbox_west', 'bbox_north', 'bbox_east'] as const;
+const KEPT = [...PLACE, ...BBOX];
+type Kept = typeof KEPT[number];
+
 async function upsertCourses(admin: Client, courses: CourseSummary[]): Promise<CourseRow[]> {
   if (!courses.length) return [];
   // Dedupe within the batch (ON CONFLICT can't touch the same row twice).
   const unique = [...new Map(courses.map((c) => [`${c.osm_type}/${c.osm_id}`, c])).values()];
-  // Keep places already saved when this result has none: nearby (Overpass) results rarely carry an
-  // address, and would otherwise blank a city found by name search or by coursePlaces.ts.
+  // Keep a place or outline already saved when this result has none: nearby (Overpass) results
+  // rarely carry an address (which coursePlaces.ts fills in later), and name search results
+  // (Photon/Geoapify) often have no bbox, which the course map query uses.
   const { data: saved, error: readError } = await admin
     .from('courses')
-    .select('osm_type, osm_id, city, region, country')
+    .select(`osm_type, osm_id, ${KEPT.join(', ')}`)
     .in('osm_id', [...new Set(unique.map((c) => c.osm_id))]);
   if (readError) throw new Error(`courses read failed: ${readError.message}`);
-  const savedPlaces = new Map(
-    (saved as { osm_type: string; osm_id: number; city: string | null; region: string | null; country: string | null }[])
+  const savedRows = new Map(
+    (saved as ({ osm_type: string; osm_id: number } & Record<Kept, unknown>)[])
       .map((r) => [`${r.osm_type}/${r.osm_id}`, r]),
   );
-  const NONE = { city: null, region: null, country: null };
   const now = new Date().toISOString();
   const rows = unique.map((c) => {
-    const s = savedPlaces.get(`${c.osm_type}/${c.osm_id}`) ?? NONE;
-    return { ...c, city: c.city ?? s.city, region: c.region ?? s.region, country: c.country ?? s.country, updated_at: now };
+    const s = savedRows.get(`${c.osm_type}/${c.osm_id}`);
+    const row: Record<string, unknown> = { ...c, updated_at: now };
+    if (s) {
+      // The bbox is kept or replaced as a whole, never mixed.
+      if (c.bbox_south === null) for (const k of BBOX) row[k] = s[k];
+      for (const k of PLACE) row[k] = c[k] ?? s[k];
+    }
+    return row;
   });
   const { data, error } = await admin
     .from('courses')

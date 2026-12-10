@@ -166,6 +166,22 @@ Deno.test('course-search: a search result without a place keeps the place alread
   assertEquals((await post({ query: 'abc' })).status, 503);
 });
 
+Deno.test('course-search: a search result without a course outline keeps the outline already saved', async () => {
+  // Name search results (Photon/Geoapify) often have no bbox; the course map query needs it.
+  const box = { bbox_south: 32.94, bbox_west: -117.26, bbox_north: 32.96, bbox_east: -117.24 };
+  const saved = [{ osm_type: 'way', osm_id: 7, city: null, region: null, country: null, ...box }];
+  serve(routes(authRoute, byName([]), photon([photonFeature(7, 'Boxed'), photonFeature(8, 'New')]),
+    upsert((rows: any[]) => rows.map((x) => row(x.osm_id, x.name)), saved)));
+  await post({ query: 'boxed' });
+  const read = calls.find((c) => c.method === 'GET' && c.url.searchParams.has('osm_id'))!;
+  assert(read.url.searchParams.get('select')!.includes('bbox_south'));
+  const up = calls.find((c) => c.method === 'POST' && c.path === '/rest/v1/courses')!.body as any[];
+  assertEquals(up.map((c) => [c.osm_id, c.bbox_south, c.bbox_west, c.bbox_north, c.bbox_east]), [
+    [7, 32.94, -117.26, 32.96, -117.24],
+    [8, null, null, null, null],
+  ]);
+});
+
 Deno.test('course-search: courses without a town are looked up after the reply and saved', async () => {
   serve(routes(authRoute, cell({ searched_at: new Date().toISOString(), radius_m: 25000, course_ids: [1] }),
     nearbyRows([row(700, 'No Town', 32.91), { ...row(701, 'Has Town', 32.92), city: 'Solana Beach' }, { ...row(702, 'Has Region', 32.93), region: 'CA' }]),
