@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   ScrollView, StyleSheet, Alert, ActivityIndicator,
@@ -7,7 +7,6 @@ import * as api from '../../src/api';
 import { useSubscription } from '../../src/SubscriptionContext';
 import { PaywallScreen } from '../../src/PaywallScreen';
 import { useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
 
 export default function CaddieScreen() {
   const { subscriptionActive, loading: subLoading, refreshSubscription } = useSubscription();
@@ -70,7 +69,7 @@ export default function CaddieScreen() {
   if (subLoading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#2D6A4F" />
+        <ActivityIndicator size="large" color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }
@@ -118,7 +117,7 @@ export default function CaddieScreen() {
         </View>
       )}
 
-      {loading && <ActivityIndicator size="large" color="#2D6A4F" style={{ marginTop: 20 }} />}
+      {loading && <ActivityIndicator size="large" color="#2D6A4F" style={{ marginTop: 20 }} accessibilityLabel="Thinking" />}
 
       {!!result && (
         <View style={s.resultCard}>
@@ -189,7 +188,7 @@ export default function CaddieScreen() {
                 {!!(result.data.avoid || []).length && (
                   <View>
                     <Text style={s.sectionTitle}>Avoid</Text>
-                    {(result.data.avoid || []).map((t, idx) => (
+                    {result.data.avoid.map((t, idx) => (
                       <Text key={idx} style={s.bullet}>• {t}</Text>
                     ))}
                   </View>
@@ -198,7 +197,7 @@ export default function CaddieScreen() {
                 {!!(result.data.notes || []).length && (
                   <View>
                     <Text style={s.sectionTitle}>Notes</Text>
-                    {(result.data.notes || []).map((t, idx) => (
+                    {result.data.notes.map((t, idx) => (
                       <Text key={idx} style={s.bullet}>• {t}</Text>
                     ))}
                   </View>
@@ -217,7 +216,8 @@ export default function CaddieScreen() {
 const s = StyleSheet.create({
   center: { flex: 1, backgroundColor: '#F0F7F4', justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1, backgroundColor: '#F0F7F4' },
-  content: { padding: 16, paddingBottom: 40 },
+  // Centered column so cards don't stretch across an iPad screen.
+  content: { padding: 16, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' },
   toggle: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 10, padding: 4, marginBottom: 16 },
   toggleBtn: { flex: 1, padding: 10, borderRadius: 8, alignItems: 'center' },
   toggleActive: { backgroundColor: '#2D6A4F' },

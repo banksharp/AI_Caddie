@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   ScrollView, StyleSheet, Alert, ActivityIndicator,
@@ -8,7 +8,6 @@ import * as api from '../../src/api';
 import { useSubscription } from '../../src/SubscriptionContext';
 import { PaywallScreen } from '../../src/PaywallScreen';
 import { useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
 
 const CLUB_LIST = [
   'Driver', '3-Wood', '5-Wood', '3-Hybrid', '4-Hybrid',
@@ -87,7 +86,7 @@ export default function ClubsScreen() {
   if (subLoading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#2D6A4F" />
+        <ActivityIndicator size="large" color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }
@@ -103,7 +102,7 @@ export default function ClubsScreen() {
   if (loading) {
     return (
       <View style={s.center}>
-        <ActivityIndicator size="large" color="#2D6A4F" />
+        <ActivityIndicator size="large" color="#2D6A4F" accessibilityLabel="Loading" />
       </View>
     );
   }
@@ -118,7 +117,7 @@ export default function ClubsScreen() {
               <Text style={s.cancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
-          <Text style={s.subtitle}>Enter your average distance in yards. Skip any you don't carry.</Text>
+          <Text style={s.subtitle}>{"Enter your average distance in yards. Skip any you don't carry."}</Text>
 
           {CLUB_LIST.map((name) => (
             <View key={name} style={s.row}>
@@ -176,7 +175,8 @@ export default function ClubsScreen() {
 const s = StyleSheet.create({
   center: { flex: 1, backgroundColor: '#F0F7F4', justifyContent: 'center', alignItems: 'center' },
   container: { flex: 1, backgroundColor: '#F0F7F4' },
-  content: { padding: 16, paddingBottom: 40 },
+  // Centered column so cards don't stretch across an iPad screen.
+  content: { padding: 16, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' },
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 20, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 3 },
 
   viewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },

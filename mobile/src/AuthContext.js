@@ -6,12 +6,8 @@ const AuthContext = createContext(null);
 
 function extractAuthCode(url) {
   if (!url) return null;
-  try {
-    const codeMatch = url.match(/[?&#]code=([^&#]+)/);
-    return codeMatch ? codeMatch[1] : null;
-  } catch {
-    return null;
-  }
+  const codeMatch = url.match(/[?&#]code=([^&#]+)/);
+  return codeMatch ? codeMatch[1] : null;
 }
 
 function extractAuthError(url) {
