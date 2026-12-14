@@ -4,11 +4,9 @@ import {
   getAppleConfig,
   getSubscriptionState,
   appAccountTokenMismatch,
+  subscriptionEnded,
 } from '../_shared/apple.ts';
 
-// Apple subscription status codes: 1 active, 2 expired, 3 billing retry, 4 grace period, 5 revoked.
-const STATUS_EXPIRED = 2;
-const STATUS_REVOKED = 5;
 
 export async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
@@ -63,7 +61,7 @@ export async function handler(req: Request): Promise<Response> {
 
     // Expired or refunded subscriptions lose access now, whatever the transaction's date says.
     const now = Date.now();
-    const ended = state.status === STATUS_EXPIRED || state.status === STATUS_REVOKED;
+    const ended = subscriptionEnded(state.status, state.transaction);
     const expiresAt = new Date(ended ? Math.min(state.expiresMs, now) : state.expiresMs);
     const subscriptionWillRenew = ended ? false : state.willRenew;
 

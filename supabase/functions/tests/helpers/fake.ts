@@ -122,6 +122,10 @@ export async function quiet<T>(fn: () => Promise<T>): Promise<T> {
 export const profileRoute = (profile: Record<string, unknown> | null): Route =>
   on('GET /rest/v1/profiles', () => (profile ? json(profile) : pgError('no rows', 'PGRST116', 406)));
 
+/** consume_ai_request RPC (daily AI quota): true = allowed, false = over the limit, or a raw response. */
+export const aiQuotaRoute = (result: boolean | Response = true): Route =>
+  on('POST /rest/v1/rpc/consume_ai_request', () => (result instanceof Response ? result : json(result)));
+
 export const future = () => new Date(Date.now() + 86_400_000).toISOString();
 export const subscriber = (clubs: Record<string, unknown> = { Driver: 250, '7-Iron': 155, PW: 120 }) =>
   ({ id: USER_ID, clubs, subscription_expires_at: future() });

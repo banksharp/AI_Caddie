@@ -53,6 +53,32 @@ it('a verification link with a code signs the user in', async () => {
   expect(result.current.authLinkError).toBeNull();
 });
 
+it('a code that cannot be exchanged records a link error instead of failing silently', async () => {
+  supabase.auth.exchangeCodeForSession.mockResolvedValueOnce({ data: {}, error: new Error('code verifier missing') });
+  initialUrl = 'clubsense://auth/callback?code=abc123';
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(result.current.authLinkError).toEqual({ code: 'link_failed', description: 'code verifier missing' }));
+  expect(result.current.linkPending).toBe(false);
+  supabase.auth.exchangeCodeForSession.mockRejectedValueOnce(new Error('offline'));
+  await act(() => urlListener({ url: 'clubsense://auth/callback?code=def' }));
+  expect(result.current.authLinkError).toEqual({ code: 'link_failed', description: 'offline' });
+});
+
+it('linkPending holds until the opening link is handled and while a code is exchanged', async () => {
+  let finish;
+  supabase.auth.exchangeCodeForSession.mockImplementationOnce(() => new Promise((r) => { finish = r; }));
+  initialUrl = 'clubsense://auth/callback?code=slow';
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  expect(result.current.linkPending).toBe(true);
+  await waitFor(() => expect(finish).toBeDefined());
+  expect(result.current.linkPending).toBe(true);
+  await act(async () => finish({ data: {}, error: null }));
+  expect(result.current.linkPending).toBe(false);
+  initialUrl = null;
+  const other = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(other.result.current.linkPending).toBe(false));
+});
+
 it('an expired link records the error; a later good link clears it', async () => {
   const { result } = renderHook(() => useAuth(), { wrapper });
   await waitFor(() => expect(urlListener).toBeTruthy());

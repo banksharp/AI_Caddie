@@ -98,6 +98,31 @@ Deno.test('verify: no expiry, or already expired -> 400 with diagnostics', async
   assertEquals(((await post()).body.raw as Record<string, unknown>).productId, null);
 });
 
+Deno.test('verify: a refunded or ended subscription is refused, even with a future expiry', async () => {
+  const later = now + 30 * DAY;
+  for (const status of [5, 2]) {
+    serve(routes(authRoute, apple({ state: statuses([{ otid: 'OT1', status, tx: tx({ expiresDate: later }) }]) }), db));
+    const r = await post();
+    assertEquals([r.status, r.body.detail, (r.body.raw as Record<string, unknown>).latestStatus], [400, 'This subscription has ended or was refunded', status]);
+    assertEquals(calls.some((c) => c.method === 'PATCH'), false);
+  }
+  // Revoked transaction sent by the device, and Apple's status lookup is down.
+  serve(routes(authRoute, apple({
+    txBody: { signedTransactionInfo: jws(tx({ expiresDate: later, revocationDate: now - DAY })) },
+    state: new Response('down', { status: 500 }),
+  }), db));
+  assertEquals([(await post()).status, calls.some((c) => c.method === 'PATCH')], [400, false]);
+  // An older, refunded transaction sent by the device does not override Apple's active latest state.
+  serve(routes(authRoute, apple({
+    txBody: { signedTransactionInfo: jws(tx({ revocationDate: now - DAY })) },
+    state: statuses([{ otid: 'OT1', status: 1, tx: tx({ expiresDate: later }) }]),
+  }), db));
+  assertEquals((await post()).status, 200);
+  // Revoked latest transaction with an active-looking status.
+  serve(routes(authRoute, apple({ state: statuses([{ otid: 'OT1', status: 1, tx: tx({ expiresDate: later, revocationDate: now - DAY }) }]) }), db));
+  assertEquals((await post()).status, 400);
+});
+
 Deno.test('verify: one subscription unlocks one account (409), database errors -> 500', async () => {
   serve(routes(authRoute, apple(), claimedBy([{ id: 'other' }])));
   assertEquals((await post()).status, 409);

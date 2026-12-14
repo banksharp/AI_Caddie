@@ -55,6 +55,12 @@ for (const status of [2, 5]) {
   });
 }
 
+Deno.test('sync: a revoked latest transaction ends access even with status 1', async () => {
+  serve(routes(authRoute, stored('OT1'), state([{ otid: 'OT1', status: 1, tx: { expiresDate: Date.now() + 10 * DAY, revocationDate: Date.now() - DAY } }]), update()));
+  const r = await post();
+  assertEquals([r.body.subscription_active, r.body.subscription_will_renew], [false, false]);
+});
+
 Deno.test('sync: a past expiry with status 1 is inactive; update error -> 500; thrown -> 500', async () => {
   serve(routes(authRoute, stored('OT1'), state([{ otid: 'OT1', status: 1, tx: { expiresDate: Date.now() - DAY } }]), update()));
   assertEquals((await post()).body.subscription_active, false);

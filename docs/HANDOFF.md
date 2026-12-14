@@ -72,6 +72,20 @@ App pieces:
   `mobile/app/(tabs)/round.js` rewritten. Course search sends coordinates rounded to
   2 decimals. Privacy pages have a Location section.
 
+## Review fixes (2026-12-14, merged into `gps-rounds`)
+
+Six issues from a code review, fixed test-first (entries dated 2026-12-14 in `docs/bug-log.md`):
+refunded/ended subscriptions refused by verify, no fallback to another purchase's chain, email
+links sign in (PKCE), purchases finished only after the server accepts them, per-account AI
+limits (migration 007, 150 requests/day), and no fixed password in the migration script.
+
+Waiting on production steps (each needs the owner's OK first):
+1. Apply `007_ai_cost_limits.sql`, then redeploy `club-recommendation`, `course-strategy`,
+   `shot-recommendation` (they call `consume_ai_request`, which 007 creates), plus
+   `subscription-verify` and `subscription-sync`. Record 007 in `docs/applied-migrations.md`.
+2. Check production for migrated users still on the old fixed password, and reset them.
+3. The app changes (PKCE links, purchase finishing, clubs clamp) ship in the next store build.
+
 ## Next steps
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.

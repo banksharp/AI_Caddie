@@ -4,6 +4,7 @@ import { calls, json, routes, serve } from '../helpers/fake.ts';
 import { appleOn, clearAppleEnv, DAY, jws, PROD, publicKey, SANDBOX, setAppleEnv, statuses } from '../helpers/apple.ts';
 import {
   appAccountTokenMismatch, appleGet, appleGetIn, createAppStoreToken, decodeJwsPayload, getAppleConfig, getSubscriptionState,
+  subscriptionEnded,
 } from '../../_shared/apple.ts';
 
 setAppleEnv();
@@ -66,6 +67,20 @@ Deno.test('getSubscriptionState: auto mode, single unmatched chain, defaults', a
   const { state } = await getSubscriptionState(config, 'auto', 'OT1');
   assertEquals([state!.environment, state!.expiresMs, state!.willRenew, state!.status], ['Sandbox', null, true, null]);
   assertEquals([state!.chains[0].expires, state!.chains[0].productId, state!.chains[0].autoRenew], [null, 'p', null]);
+});
+
+Deno.test('getSubscriptionState: a lone chain for a different purchase does not decide access', async () => {
+  serve(appleOn(PROD, 'subscriptions/OT1', () => statuses([
+    { otid: 'OT9', status: 1, tx: { productId: 'caiddie_pro_yearly', expiresDate: Date.now() + DAY } },
+  ])));
+  assertEquals(await getSubscriptionState(config, 'Production', 'OT1'), { state: null, error: 'No subscription matching OT1 from Apple' });
+});
+
+Deno.test('subscriptionEnded: expired or revoked status, or a revoked transaction', () => {
+  assertEquals([1, 3, 4, null].map((s) => subscriptionEnded(s, {})), [false, false, false, false]);
+  assertEquals([2, 5].map((s) => subscriptionEnded(s, {})), [true, true]);
+  assertEquals(subscriptionEnded(1, { revocationDate: Date.now() - DAY }), true);
+  assertEquals(subscriptionEnded(null, { revocationDate: 'soon' }), false);
 });
 
 Deno.test('getSubscriptionState: errors', async () => {

@@ -61,7 +61,7 @@ export default function ClubsScreen() {
       delete next[name];
       setEditClubs(next);
     } else {
-      setEditClubs({ ...editClubs, [name]: parseInt(value) || 0 });
+      setEditClubs({ ...editClubs, [name]: Math.min(500, Math.max(0, parseInt(value, 10) || 0)) });
     }
   }
 

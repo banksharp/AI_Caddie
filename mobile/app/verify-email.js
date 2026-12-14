@@ -59,6 +59,11 @@ export default function VerifyEmailScreen() {
             Your previous verification link expired. Tap resend below for a new one.
           </Text>
         ) : null}
+        {reason === 'link_failed' ? (
+          <Text style={s.warning}>
+            {"That link couldn't sign you in on this phone. If your email is confirmed, go back and sign in."}
+          </Text>
+        ) : null}
 
         <TouchableOpacity style={s.resendBtn} onPress={handleResend} disabled={resending}>
           <Ionicons name="refresh-outline" size={18} color="#2D6A4F" />

@@ -159,7 +159,7 @@ async function connectAndPurchase(productId, userId) {
     // Same entitlement on device but purchase sheet can’t run again — verify with StoreKit (differs from Restore: only after this error).
     if (isAlreadyOwnedError(err)) {
       const tid = await getTransactionIdForCurrentSubscription();
-      if (tid) return tid;
+      if (tid) return { transactionId: tid, purchase: null };
     }
     throw err;
   }
@@ -172,8 +172,9 @@ async function connectAndPurchase(productId, userId) {
     : (purchase.purchaseToken ?? purchase.transactionId ?? null);
   if (!transactionId) throw new Error('Could not get transaction ID.');
 
-  try { await iap.finishTransaction({ purchase, isConsumable: false }); } catch {}
-  return transactionId;
+  // Not finished here: handleSubscribe finishes it only once the server has accepted it, so a
+  // failed check leaves the purchase with StoreKit to be verified again (e.g. by Restore).
+  return { transactionId, purchase };
 }
 
 async function connectAndRestore() {
@@ -221,8 +222,11 @@ export function PaywallScreen({ onSubscribed, title, subtitle }) {
   const handleSubscribe = async () => {
     setPurchasing(true);
     try {
-      const transactionId = await connectAndPurchase(selectedId, user?.id);
+      const { transactionId, purchase } = await connectAndPurchase(selectedId, user?.id);
       await api.verifySubscription(transactionId);
+      if (purchase) {
+        try { await iap.finishTransaction({ purchase, isConsumable: false }); } catch {}
+      }
       await refreshSubscription();
       onSubscribed?.();
     } catch (err) {

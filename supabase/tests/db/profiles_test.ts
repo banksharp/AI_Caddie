@@ -37,3 +37,21 @@ Deno.test('profiles: one Apple subscription links to at most one account', async
   await denied(db, 'service_role',
     `update public.profiles set apple_original_transaction_id = 'T1'`, [], /duplicate key/);
 });
+
+Deno.test('profiles: clubs must be a small map of club name to yards', async () => {
+  const set = (clubs: unknown) => `update public.profiles set clubs = '${JSON.stringify(clubs)}' where id = '${USER_A}'`;
+  const ok = async (clubs: unknown) => assertEquals(await affected(db, USER_A, set(clubs)), 1);
+  const bad = (clubs: unknown) => denied(db, USER_A, set(clubs), [], /check constraint/);
+  await ok({});
+  await ok({ Driver: 250, 'Lob Wedge': 0, '3-Hybrid': 199.5 });
+  await ok(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Club ${i}`, 100])));
+  await bad(Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`Club ${i}`, 100])));
+  await bad({ ['x'.repeat(41)]: 100 });
+  await bad({ Driver: '250' });
+  await bad({ Driver: 501 });
+  await bad({ Driver: -1 });
+  await bad({ Driver: { yards: 250 } });
+  await bad([250]);
+  await bad('Driver');
+  assertEquals(await affected(db, 'service_role', `update public.profiles set clubs = null where id = '${USER_A}'`), 1);
+});

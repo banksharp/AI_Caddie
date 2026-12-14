@@ -3,6 +3,48 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-14: Migration script gave every migrated user the same password
+- **What happened:** `scripts/migrate-to-supabase.mjs` (the one-time Render → Supabase move) created every migrated account with the fixed password `TempPassword123!` and a confirmed email. The script is in the repo, so anyone who knew a migrated user's email could sign in as them, unless they had changed their password since.
+- **Cause:** a placeholder password was used instead of forcing a reset.
+- **Fix:** the script now sets a random password and sends a reset email. **Still open by hand:** find migrated users who never changed the password in production and reset them (SQL in the PR description; needs the owner's OK before it runs).
+- **Test:** `supabase/tests/repo/no_fixed_passwords_test.ts` fails on any literal `password: '…'` outside the test suites (run by `supabase/scripts/test.sh`). Confirmed it failed before the fix.
+- **Lesson:** account-creating scripts use random passwords plus a reset email, never a shared one.
+
+## 2026-12-14: subscription-verify gave access to refunded or ended subscriptions
+- **What happened:** verify took the latest expiry date but ignored Apple's status (2 expired, 5 revoked) and the transaction's `revocationDate`. A refunded subscription whose period hadn't ended could be verified again (Restore, or calling the function) and regained access until the old expiry. `subscription-sync` already handled status but not `revocationDate`.
+- **Cause:** the rule was written inline in sync (PR #9) and not shared with verify.
+- **Fix:** `subscriptionEnded()` in `_shared/apple.ts`, used by both functions.
+- **Test:** `tests/subscription-verify/handler_test.ts` ("a refunded or ended subscription is refused …"), `tests/subscription-sync/handler_test.ts` ("a revoked latest transaction …"), `tests/_shared/apple_test.ts` (subscriptionEnded). Broke the check and confirmed the test fails.
+- **Lesson:** one shared function for entitlement rules; a rule copied into two endpoints drifts.
+
+## 2026-12-14: A lone subscription chain for another purchase could decide access
+- **What happened:** `getSubscriptionState` used the chain whose `originalTransactionId` matched the stored one, but when Apple returned exactly one chain it used that chain even if its id was different, which the comment right above it said must not happen.
+- **Cause:** the single-item fallback was kept when exact matching was added.
+- **Fix:** the fallback only applies to an item with no `originalTransactionId` at all.
+- **Test:** `tests/_shared/apple_test.ts` ("a lone chain for a different purchase does not decide access"). Confirmed it fails with the old fallback.
+- **Lesson:** when a comment states an invariant, check every branch below it keeps it.
+
+## 2026-12-14: Email confirmation link never signed the user in
+- **What happened:** after tapping the link in the confirmation email, the app stayed on Verify Email, signed out.
+- **Cause:** `AuthContext` only handles `?code=` (PKCE), but the client used supabase-js's default flow, `implicit` (`GoTrueClient.js` DEFAULT_OPTIONS in 2.98.0), whose links carry `#access_token=`. Also, a failed code exchange was ignored, and the callback screen could route before the exchange finished.
+- **Fix:** `flowType: 'pkce'` in `src/supabase.js`; exchange errors become `authLinkError` `link_failed` (Verify Email explains it); `linkPending` keeps the callback screen waiting.
+- **Test:** `tests/unit/src/supabase.test.js` (flowType), `tests/unit/src/AuthContext.test.js` (failed exchange, linkPending), `tests/unit/app/auth/callback.test.js` (waits), `tests/unit/app/verify-email.test.js`. Removed the wait and confirmed the test fails. Not yet checked on a device: the link only works on the phone that signed up (PKCE keeps its verifier there).
+- **Lesson:** read the library's defaults before writing a handler for its output.
+
+## 2026-12-14: No per-account limit on AI spend
+- **What happened:** clients can write any JSON to `profiles.clubs`, which goes into every AI prompt, so a subscriber could store a huge map and make each request expensive. There was also no limit on how many AI requests an account could make.
+- **Cause:** no server-side validation of client-writable data that feeds a paid API.
+- **Fix:** migration 007: a check on new `clubs` writes (≤ 30 clubs, names ≤ 40 chars, 0–500 yd) and `ai_usage` + `consume_ai_request()` (service_role only). The AI gate in `_shared/ai.ts` refuses an oversized map (400) and allows 150 AI requests per account per UTC day (429). The Clubs screen clamps yards to 0–500. **Not live until migration 007 is applied and the functions are redeployed, in that order.**
+- **Test:** `supabase/tests/db/ai_usage_test.ts`, `supabase/tests/db/profiles_test.ts` (clubs check), `tests/_shared/ai_test.ts` (size, quota, 429/503), `tests/unit/app/(tabs)/clubs.test.js` (clamp). Broke the quota and size checks and confirmed the tests fail.
+- **Lesson:** validate every client-writable column that ends up in a paid API call, and cap paid calls per account.
+
+## 2026-12-14: App finished Apple purchases before the server confirmed them
+- **What happened:** the paywall called `finishTransaction` and only then `subscription-verify`. If verify failed (network, server error), the user had paid, StoreKit considered the purchase done, and the app showed no access until they found Restore.
+- **Cause:** the finish was inside `connectAndPurchase`, before the server call.
+- **Fix:** the purchase is finished after verify succeeds; a failed verify leaves it unfinished.
+- **Test:** `tests/unit/src/PaywallScreen.test.js` (call order; "server rejects: … left unfinished").
+- **Lesson:** finish a transaction only after it has been delivered (here: recorded by the server).
+
 ## 2026-12-10: Busy Overpass saved "no hole data" for Pebble Beach; Courses near me found nothing
 - **What happened:** on device, Pebble Beach (fully mapped in OpenStreetMap: 18 holes, 22 greens) opened with tap-to-set greens, and Courses near me found 0 courses. Both rows were stored as successful empty answers (`hole_data_status = 'none'`, a search cell with no course ids), with no error recorded.
 - **Cause:** the public Overpass server was overloaded (map queries timed out at 30 s twice from here) and sometimes answers with no elements instead of an error. An empty answer was trusted. Also, name search results (Geoapify/Photon) have no bbox and the upsert overwrote any saved bbox with null, so map queries fell back to a 1.2 km circle.
