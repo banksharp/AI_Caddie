@@ -199,9 +199,11 @@ describe('start, holes, finish', () => {
     api.addHole.mockImplementationOnce(() => new Promise((r) => { release = r; }));
     act(() => appStateListener('background'));
     act(() => appStateListener('active'));
-    await act(() => result.current.flush()); // already flushing: returns at once
+    let second;
+    act(() => { second = result.current.flush(); }); // already flushing: waits for that one
     await waitFor(() => expect(release).toBeTruthy());
     await act(async () => release({ round_id: 7, holes: [{ hole_number: 1, par: 4, strokes: 4 }] }));
+    await act(() => second);
     await waitFor(() => expect(result.current.pendingCount).toBe(0));
     expect(api.addHole).toHaveBeenCalledTimes(1);
     await act(() => result.current.flush()); // nothing pending
@@ -231,6 +233,41 @@ describe('start, holes, finish', () => {
     expect(api.finishRound).toHaveBeenCalledWith(7);
     expect(result.current.status).toBe('idle');
     expect(await store.loadActiveRound()).toBeNull();
+  });
+
+  it('finish waits for a flush already in progress before finishing', async () => {
+    const { result } = await mount();
+    await act(() => result.current.start({ courseName: 'Links' }));
+    api.addHole.mockRejectedValue(offline());
+    await act(() => result.current.saveHole({ hole_number: 1, par: 4, strokes: 4 }));
+    await act(async () => {});
+    api.addHole.mockReset();
+    let release;
+    api.addHole.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    act(() => { result.current.flush(); });
+    await waitFor(() => expect(release).toBeTruthy());
+    let finishing;
+    act(() => { finishing = result.current.finish(); });
+    await act(async () => {});
+    expect(api.finishRound).not.toHaveBeenCalled();
+    await act(async () => release({ round_id: 7, holes: [{ hole_number: 1, par: 4, strokes: 4 }] }));
+    await act(() => finishing);
+    expect(api.finishRound).toHaveBeenCalledWith(7);
+    expect(result.current.status).toBe('idle');
+    expect(await store.loadActiveRound()).toBeNull();
+  });
+
+  it('finish refuses while scores are still unsent, so they are not lost', async () => {
+    const { result } = await mount();
+    await act(() => result.current.start({ courseName: 'Links' }));
+    api.addHole.mockRejectedValue(offline());
+    await act(() => result.current.saveHole({ hole_number: 1, par: 4, strokes: 4 }));
+    await act(async () => {});
+    await expect(result.current.finish()).rejects.toThrow("1 score hasn't synced yet.");
+    expect(api.finishRound).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('active');
+    await act(() => result.current.saveHole({ hole_number: 2, par: 4, strokes: 5 }));
+    await expect(result.current.finish()).rejects.toThrow("2 scores haven't synced yet.");
   });
 
   it('finish errors keep the round; force clears it even offline', async () => {

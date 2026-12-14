@@ -111,33 +111,37 @@ export function useRoundSession() {
   const [state, dispatch] = useReducer(reducer, idle);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const flushingRef = useRef(false);
+  const flushingRef = useRef(null); // the flush in progress, so other callers can wait for it
 
   // Write-through to local storage (skip the initial loading state).
   useEffect(() => {
     if (state.status === 'active') store.saveActiveRound(toStored(state));
   }, [state]);
 
-  const flush = useCallback(async () => {
-    if (flushingRef.current) return;
+  /** Sends queued saves. Resolves to the number still unsent; joins a flush already running. */
+  const flush = useCallback(() => {
+    if (flushingRef.current) return flushingRef.current;
     const s = stateRef.current;
-    if (s.status !== 'active' || s.pendingSaves.length === 0) return;
-    flushingRef.current = true;
-    try {
-      // Make sure the store has the latest queue before flushing from it.
-      await store.saveActiveRound(toStored(stateRef.current));
-      const { flushedIds, lastResult } = await store.flushPendingSaves(
-        (payload, roundId) => {
-          const { queueId, ...holeData } = payload;
-          return api.addHole(roundId, holeData);
-        },
-      );
-      if (flushedIds.length > 0) {
-        dispatch({ type: 'HOLE_SAVED', round: lastResult, flushedIds });
+    if (s.status !== 'active' || s.pendingSaves.length === 0) return Promise.resolve(0);
+    flushingRef.current = (async () => {
+      try {
+        // Make sure the store has the latest queue before flushing from it.
+        await store.saveActiveRound(toStored(stateRef.current));
+        const { flushedIds, remaining, lastResult } = await store.flushPendingSaves(
+          (payload, roundId) => {
+            const { queueId, ...holeData } = payload;
+            return api.addHole(roundId, holeData);
+          },
+        );
+        if (flushedIds.length > 0) {
+          dispatch({ type: 'HOLE_SAVED', round: lastResult, flushedIds });
+        }
+        return remaining.length;
+      } finally {
+        flushingRef.current = null;
       }
-    } finally {
-      flushingRef.current = false;
-    }
+    })();
+    return flushingRef.current;
   }, []);
 
   // Resume on mount: local store first, else the server's unfinished round.
@@ -245,7 +249,10 @@ export function useRoundSession() {
     const s = stateRef.current;
     if (s.status !== 'active') return;
     if (!force) {
-      await flush();
+      const unsent = await flush();
+      if (unsent > 0) {
+        throw new Error(unsent === 1 ? "1 score hasn't synced yet." : `${unsent} scores haven't synced yet.`);
+      }
       await api.finishRound(s.roundId);
     } else {
       api.finishRound(s.roundId).catch(() => {});

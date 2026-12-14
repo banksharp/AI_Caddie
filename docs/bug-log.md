@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-14: Finishing a round could lose queued scores or bring the round back
+- **What happened:** in the GPS Round tab (PR #10, found in review, not seen on a device), Finish said queued scores "will be sent first" and then "Your round has been saved!", but (a) `finish()` didn't check the queue was empty after flushing, so scores that still failed were dropped once `finishRound` succeeded; (b) if a background retry was already running, `flush()` returned at once and Finish went ahead before it ended; (c) that retry could then write the cleared round back to storage, so a finished round reappeared on the next launch.
+- **Cause:** `flush()` returned nothing and didn't let a second caller wait; `flushPendingSaves` treated "cleared meanwhile" like "read failed" and wrote the round back.
+- **Fix:** `flush()` returns the number still unsent and joins a running flush; `finish()` refuses while scores are unsent (the screen then offers "Finish anyway"); a cleared round stays cleared.
+- **Test:** `tests/unit/src/round/useRoundSession.test.js` ("finish waits for a flush already in progress …", "finish refuses while scores are still unsent …"), `tests/unit/src/round/roundStore.test.js` ("a round cleared meanwhile (finished) stays cleared"). Removed the guard and confirmed the test fails. The "concurrent flushes run once" test now awaits the second flush instead of expecting it to return at once (the deliberate behaviour change); it still checks the save is sent once.
+- **Lesson:** an operation that promises "X happens first" must check X happened, not just that it was attempted.
+
 ## 2026-12-14: Migration script gave every migrated user the same password
 - **What happened:** `scripts/migrate-to-supabase.mjs` (the one-time Render → Supabase move) created every migrated account with the fixed password `TempPassword123!` and a confirmed email. The script is in the repo, so anyone who knew a migrated user's email could sign in as them, unless they had changed their password since.
 - **Cause:** a placeholder password was used instead of forcing a reset.
