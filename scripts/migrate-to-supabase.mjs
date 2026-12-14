@@ -11,8 +11,12 @@
  *   SUPABASE_URL="https://xxx.supabase.co" \
  *   SUPABASE_SERVICE_ROLE_KEY="eyJ..." \
  *   node scripts/migrate-to-supabase.mjs
+ *
+ * Each user gets a random password nobody knows, and a password-reset email to choose their own.
+ * (An earlier version gave every migrated user the same fixed password: see docs/bug-log.md.)
  */
 
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
 
@@ -44,7 +48,7 @@ async function main() {
     // Create Supabase auth user
     const { data: authData, error: authError } = await supabase.auth.admin.createUser({
       email: user.email,
-      password: 'TempPassword123!', // Users will need to reset their password
+      password: randomBytes(32).toString('base64url'), // never used: the user resets it by email
       email_confirm: true,
       user_metadata: {
         first_name: user.first_name || 'Unknown',
@@ -56,6 +60,9 @@ async function main() {
       console.error(`  Failed to create auth user for ${user.email}:`, authError.message);
       continue;
     }
+
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(user.email);
+    if (resetError) console.error(`  Could not send a password reset to ${user.email}:`, resetError.message);
 
     const supabaseUserId = authData.user.id;
     userIdMap[user.id] = supabaseUserId;

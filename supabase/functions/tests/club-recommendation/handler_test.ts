@@ -1,9 +1,9 @@
 // deno-lint-ignore-file no-explicit-any -- tests read loosely-typed JSON bodies.
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { anthropicRoute, authRoute, calls, profileRoute, quiet, read, request, routes, serve, subscriber } from '../helpers/fake.ts';
+import { aiQuotaRoute, anthropicRoute, authRoute, calls, profileRoute, quiet, read, request, routes, serve, subscriber } from '../helpers/fake.ts';
 import { handler } from '../../club-recommendation/handler.ts';
 
-const ok = routes(authRoute, profileRoute(subscriber()), anthropicRoute('{"recommendedClub":"7-Iron","why":[],"tips":[],"adjustments":[]}'));
+const ok = routes(authRoute, profileRoute(subscriber()), aiQuotaRoute(), anthropicRoute('{"recommendedClub":"7-Iron","why":[],"tips":[],"adjustments":[]}'));
 
 Deno.test('club-recommendation: OPTIONS, and the subscriber gate', async () => {
   assertEquals((await handler(request(null, { method: 'OPTIONS' }))).status, 200);
@@ -29,7 +29,7 @@ Deno.test('club-recommendation: prompt carries bag and situation; returns the mo
 });
 
 Deno.test('club-recommendation: unexpected errors -> 500', async () => {
-  serve(routes(authRoute, profileRoute(subscriber())));
+  serve(routes(authRoute, profileRoute(subscriber()), aiQuotaRoute()));
   const r = await quiet(async () => await read(await handler(request({ distance: 150, lie: 'rough', wind: 'calm' }))));
   assertEquals(r.status, 500);
 });

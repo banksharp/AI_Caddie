@@ -1,10 +1,10 @@
 // deno-lint-ignore-file no-explicit-any -- tests read loosely-typed JSON bodies.
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { anthropicRoute, authRoute, calls, profileRoute, quiet, read, request, routes, serve, subscriber } from '../helpers/fake.ts';
+import { aiQuotaRoute, anthropicRoute, authRoute, calls, profileRoute, quiet, read, request, routes, serve, subscriber } from '../helpers/fake.ts';
 import { handler } from '../../course-strategy/handler.ts';
 
 const plan = { teeShot: { club: 'Driver', aim: 'left', notes: '' }, otherShots: [], approach: { club: 'PW', aim: 'c', notes: '' }, avoid: [], notes: [] };
-const ok = routes(authRoute, profileRoute(subscriber()), anthropicRoute(JSON.stringify(plan)));
+const ok = routes(authRoute, profileRoute(subscriber()), aiQuotaRoute(), anthropicRoute(JSON.stringify(plan)));
 const valid = { hole_par: 4, hole_length: 380, hazards: 'bunker right', hole_shape: 'dogleg left' };
 
 Deno.test('course-strategy: OPTIONS and gate', async () => {
@@ -33,6 +33,6 @@ Deno.test('course-strategy: builds the prompt with medium effort and returns the
 });
 
 Deno.test('course-strategy: AI failure -> 500', async () => {
-  serve(routes(authRoute, profileRoute(subscriber())));
+  serve(routes(authRoute, profileRoute(subscriber()), aiQuotaRoute()));
   assertEquals((await quiet(() => handler(request(valid)))).status, 500);
 });

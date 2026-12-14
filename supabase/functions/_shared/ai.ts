@@ -1,9 +1,24 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.128.0';
 import { corsHeaders } from './cors.ts';
-import { getSupabaseClient, getAuthUser, getProfile, isSubscriptionActive } from './supabase.ts';
+import { getAuthUser, getProfile, getSupabaseAdmin, getSupabaseClient, isSubscriptionActive } from './supabase.ts';
 
 export const AI_MODEL = 'claude-sonnet-5';
 export const MAX_TEXT_LEN = 200;
+/** AI requests (club recommendation, course strategy, shot advice) one account may make per UTC day. */
+export const AI_DAILY_LIMIT = 150;
+const MAX_CLUBS = 30;
+const MAX_CLUB_NAME_LEN = 40;
+const MAX_CLUB_VALUE_LEN = 10;
+
+/**
+ * True when a stored club map is too big to put in a prompt. Clients write `profiles.clubs`
+ * themselves; migration 007 checks new writes, but rows saved before it are not checked.
+ */
+export function clubMapTooLarge(clubs: Record<string, unknown>): boolean {
+  const entries = Object.entries(clubs);
+  return entries.length > MAX_CLUBS ||
+    entries.some(([name, v]) => name.length > MAX_CLUB_NAME_LEN || typeof v === 'object' || String(v).length > MAX_CLUB_VALUE_LEN);
+}
 
 export function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -51,6 +66,20 @@ export async function requireSubscriberClubs(
 
   const clubs = (profile.clubs || {}) as Record<string, unknown>;
   if (Object.keys(clubs).length === 0) return { error: jsonResponse({ detail: 'Club distances not set up' }, 400) };
+  if (clubMapTooLarge(clubs)) {
+    return { error: jsonResponse({ detail: 'Your club distances look wrong. Please save them again in My Clubs.', code: 'clubs_invalid' }, 400) };
+  }
+
+  // Counted last, so a refused request (no subscription, no clubs) doesn't use up the quota.
+  const { data: allowed, error } = await getSupabaseAdmin()
+    .rpc('consume_ai_request', { p_user: user.id, p_daily_limit: AI_DAILY_LIMIT });
+  if (error) {
+    console.error('consume_ai_request failed', error.message);
+    return { error: jsonResponse({ detail: 'Club Sense is busy. Please try again in a moment.' }, 503) };
+  }
+  if (allowed !== true) {
+    return { error: jsonResponse({ detail: "You've reached today's limit for AI advice. It resets at midnight UTC.", code: 'ai_daily_limit' }, 429) };
+  }
   return { clubs };
 }
 

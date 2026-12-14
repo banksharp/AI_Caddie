@@ -42,9 +42,9 @@ Deno.test('nearestClubName prefers exact match, then nearest distance', () => {
 });
 
 import {
-  AI_MODEL, formatClubs, generateStructured, jsonResponse, MAX_TEXT_LEN, requireSubscriberClubs, toNumber, toText,
+  AI_DAILY_LIMIT, AI_MODEL, formatClubs, generateStructured, jsonResponse, MAX_TEXT_LEN, requireSubscriberClubs, toNumber, toText,
 } from '../../_shared/ai.ts';
-import { anthropicRoute, authRoute, calls, profileRoute, quiet, read, request, routes, serve, subscriber } from '../helpers/fake.ts';
+import { aiQuotaRoute, anthropicRoute, authRoute, calls, json, pgError, profileRoute, quiet, read, request, routes, serve, subscriber, USER_ID } from '../helpers/fake.ts';
 
 Deno.test('toNumber parses numbers and numeric strings only', () => {
   assertEquals([toNumber(5), toNumber(' 7.5 '), toNumber(Infinity), toNumber(''), toNumber('x'), toNumber(null), toNumber('1e999')], [5, 7.5, null, null, null, null, null]);
@@ -62,7 +62,7 @@ Deno.test('formatClubs and jsonResponse', async () => {
 
 Deno.test('requireSubscriberClubs: 401, 404, 403 (expired), 400 (no clubs), then clubs', async () => {
   const gate = async (profile: Record<string, unknown> | null, auth?: string | null) => {
-    serve(routes(authRoute, profileRoute(profile)));
+    serve(routes(authRoute, profileRoute(profile), aiQuotaRoute()));
     const r = await requireSubscriberClubs(request({}, { auth }));
     return 'error' in r ? [r.error.status, (await read(r.error)).body.code ?? null] : r.clubs;
   };
@@ -73,6 +73,40 @@ Deno.test('requireSubscriberClubs: 401, 404, 403 (expired), 400 (no clubs), then
   assertEquals(await gate({ ...subscriber(), clubs: {} }), [400, null]);
   assertEquals(await gate({ ...subscriber(), clubs: null }), [400, null]);
   assertEquals(await gate(subscriber({ PW: 120 })), { PW: 120 });
+});
+
+Deno.test('requireSubscriberClubs: an oversized club map is refused before any AI spend', async () => {
+  const gate = async (clubs: Record<string, unknown>) => {
+    serve(routes(authRoute, profileRoute(subscriber(clubs)), aiQuotaRoute()));
+    const r = await requireSubscriberClubs(request({}));
+    return 'error' in r ? [r.error.status, (await read(r.error)).body.code] : 'ok';
+  };
+  const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`Club ${i}`, 100]));
+  assertEquals(await gate(many(30)), 'ok');
+  assertEquals(await gate(many(31)), [400, 'clubs_invalid']);
+  assertEquals(await gate({ ['x'.repeat(41)]: 100 }), [400, 'clubs_invalid']);
+  assertEquals(await gate({ Driver: '2'.repeat(11) }), [400, 'clubs_invalid']);
+  assertEquals(await gate({ Driver: { yards: 250 } }), [400, 'clubs_invalid']);
+  assertEquals(calls.some((c) => c.path === '/rest/v1/rpc/consume_ai_request'), false);
+});
+
+Deno.test('requireSubscriberClubs: counts the request against the daily limit for this user', async () => {
+  serve(routes(authRoute, profileRoute(subscriber()), aiQuotaRoute()));
+  assertEquals('clubs' in await requireSubscriberClubs(request({})), true);
+  const rpc = calls.find((c) => c.path === '/rest/v1/rpc/consume_ai_request')!;
+  assertEquals(rpc.body, { p_user: USER_ID, p_daily_limit: AI_DAILY_LIMIT });
+  assertEquals(rpc.headers.get('Authorization'), 'Bearer service-key');
+});
+
+Deno.test('requireSubscriberClubs: over the daily limit -> 429; quota check failing -> 503', async () => {
+  const gate = async (quota: boolean | Response) => {
+    serve(routes(authRoute, profileRoute(subscriber()), aiQuotaRoute(quota)));
+    const r = await quiet(() => requireSubscriberClubs(request({})));
+    return 'error' in r ? [r.error.status, (await read(r.error)).body.code ?? null] : 'ok';
+  };
+  assertEquals(await gate(false), [429, 'ai_daily_limit']);
+  assertEquals(await gate(pgError('down')), [503, null]);
+  assertEquals(await gate(json(null)), [429, 'ai_daily_limit']);
 });
 
 Deno.test('generateStructured: parsed JSON on end_turn, with model, effort and schema', async () => {
