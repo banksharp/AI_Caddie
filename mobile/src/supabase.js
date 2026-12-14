@@ -10,5 +10,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    // Email links come back as clubsense://auth/callback?code=…, which AuthContext exchanges for
+    // a session. The default (implicit) flow sends #access_token=… instead, which the app ignored.
+    flowType: 'pkce',
   },
 });

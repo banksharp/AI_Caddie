@@ -83,6 +83,16 @@ it('edits: change, clear, junk becomes 0, save', async () => {
   expect(screen.queryByText('150 yds')).toBeNull();
 });
 
+it('distances are kept within 0-500 yards (the database refuses anything else)', async () => {
+  await mount();
+  fireEvent.press(screen.getByText('Edit'));
+  const inputs = screen.getAllByPlaceholderText('yards');
+  fireEvent.changeText(inputs[0], '9999');
+  fireEvent.changeText(inputs[1], '-40');
+  await act(async () => fireEvent.press(screen.getByText('Save Changes')));
+  expect(api.setupClubs.mock.calls[0][0]).toMatchObject({ Driver: 500, '3-Wood': 0 });
+});
+
 it('adding from empty needs at least one distance; cancel discards', async () => {
   api.getProfile.mockResolvedValueOnce({ clubs: {} });
   await mount();

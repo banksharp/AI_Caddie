@@ -33,6 +33,12 @@ it("falls back to the signed-in user's email; shows the expired-link note", asyn
   expect(supabase.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'u@b.c' });
 });
 
+it('a link that could not sign in says so and points to Sign In', () => {
+  setParams({ reason: 'link_failed' });
+  render(<VerifyEmailScreen />);
+  expect(screen.getByText("That link couldn't sign you in on this phone. If your email is confirmed, go back and sign in.")).toBeTruthy();
+});
+
 it('no email anywhere: asks to sign in again', async () => {
   render(<VerifyEmailScreen />);
   expect(screen.getByText('your email')).toBeTruthy();

@@ -49,6 +49,8 @@ describe('subscribe', () => {
     expect(iap.fetchProducts).toHaveBeenCalledWith({ skus: ['caiddie_pro_monthly', 'caiddie_pro_yearly'], type: 'subs' });
     expect(api.verifySubscription).toHaveBeenCalledWith('T1');
     expect(iap.finishTransaction).toHaveBeenCalledWith({ purchase: { transactionId: 'T1' }, isConsumable: false });
+    // The purchase is finished only after the server has accepted it.
+    expect(iap.finishTransaction.mock.invocationCallOrder[0]).toBeGreaterThan(api.verifySubscription.mock.invocationCallOrder[0]);
     expect(refreshSubscription).toHaveBeenCalled();
     expect(onSubscribed).toHaveBeenCalled();
   });
@@ -83,6 +85,15 @@ describe('subscribe', () => {
     const shown = Alert.alert.mock.calls[0][1];
     if (msg instanceof RegExp) expect(shown).toMatch(msg);
     else expect(shown).toBe(msg);
+  });
+
+  it('server rejects: the Apple purchase is left unfinished so it can be verified again', async () => {
+    api.verifySubscription.mockRejectedValueOnce(new Error('Network request failed'));
+    await show(<PaywallScreen />);
+    await subscribe();
+    expect(Alert.alert).toHaveBeenCalledWith('Purchase failed', 'Network request failed');
+    expect(iap.finishTransaction).not.toHaveBeenCalled();
+    expect(refreshSubscription).not.toHaveBeenCalled();
   });
 
   it('cancelling stays quiet', async () => {

@@ -11,6 +11,12 @@ it('waits while the session loads', () => {
   expect(router.replace).not.toHaveBeenCalled();
 });
 
+it('waits while a verification link is being exchanged for a session', () => {
+  useAuth.mockReturnValue({ loading: false, linkPending: true, user: null });
+  render(<AuthCallbackScreen />);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
 it('verified user: into the app', () => {
   useAuth.mockReturnValue({ loading: false, user: { email_confirmed_at: 't' } });
   render(<AuthCallbackScreen />);
