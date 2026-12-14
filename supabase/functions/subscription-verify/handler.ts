@@ -64,6 +64,8 @@ export async function handler(req: Request): Promise<Response> {
     let latestStatus: number | null = null;
     let statusLookupError: string | undefined;
     // Refunded (revoked) or expired subscriptions get no access, whatever the expiry date says.
+    // Apple's latest state decides when we have it; the sent transaction only when we don't
+    // (it may be an older period that was refunded before the subscription renewed).
     let ended = subscriptionEnded(null, payload);
 
     // autoRenewStatus: 1 = will renew, 0 = cancelled (access may continue until expiresDate)
@@ -85,7 +87,7 @@ export async function handler(req: Request): Promise<Response> {
         if (state.expiresMs && (!expirationMs || state.expiresMs > expirationMs)) expirationMs = state.expiresMs;
         subscriptionWillRenew = state.willRenew;
         latestStatus = state.status;
-        ended = ended || subscriptionEnded(state.status, state.transaction);
+        ended = subscriptionEnded(state.status, state.transaction);
       } else {
         statusLookupError = stateErr;
       }

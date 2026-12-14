@@ -112,6 +112,12 @@ Deno.test('verify: a refunded or ended subscription is refused, even with a futu
     state: new Response('down', { status: 500 }),
   }), db));
   assertEquals([(await post()).status, calls.some((c) => c.method === 'PATCH')], [400, false]);
+  // An older, refunded transaction sent by the device does not override Apple's active latest state.
+  serve(routes(authRoute, apple({
+    txBody: { signedTransactionInfo: jws(tx({ revocationDate: now - DAY })) },
+    state: statuses([{ otid: 'OT1', status: 1, tx: tx({ expiresDate: later }) }]),
+  }), db));
+  assertEquals((await post()).status, 200);
   // Revoked latest transaction with an active-looking status.
   serve(routes(authRoute, apple({ state: statuses([{ otid: 'OT1', status: 1, tx: tx({ expiresDate: later, revocationDate: now - DAY }) }]) }), db));
   assertEquals((await post()).status, 400);
