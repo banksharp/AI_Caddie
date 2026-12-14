@@ -80,10 +80,10 @@ links sign in (PKCE), purchases finished only after the server accepts them, per
 limits (migration 007, 150 requests/day), and no fixed password in the migration script.
 
 Waiting on production steps (each needs the owner's OK first):
-1. Apply `007_ai_cost_limits.sql`, then redeploy `club-recommendation`, `course-strategy`,
-   `shot-recommendation` (they call `consume_ai_request`, which 007 creates), plus
-   `subscription-verify` and `subscription-sync`. Record 007 in `docs/applied-migrations.md`.
-2. Check production for migrated users still on the old fixed password, and reset them.
+1. Done 2026-12-14: `007_ai_cost_limits.sql` applied and verified. Still to do: redeploy
+   `club-recommendation`, `course-strategy`, `shot-recommendation` (they call
+   `consume_ai_request`), plus `subscription-verify` and `subscription-sync`.
+2. Done 2026-12-14: no account still has the old fixed password (0 of 17); nothing to reset.
 3. The app changes (PKCE links, purchase finishing, clubs clamp) ship in the next store build.
 
 ## Next steps

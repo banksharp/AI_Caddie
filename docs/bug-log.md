@@ -13,7 +13,7 @@ Read this before starting work. Add an entry for every bug found.
 ## 2026-12-14: Migration script gave every migrated user the same password
 - **What happened:** `scripts/migrate-to-supabase.mjs` (the one-time Render → Supabase move) created every migrated account with the fixed password `TempPassword123!` and a confirmed email. The script is in the repo, so anyone who knew a migrated user's email could sign in as them, unless they had changed their password since.
 - **Cause:** a placeholder password was used instead of forcing a reset.
-- **Fix:** the script now sets a random password and sends a reset email. **Still open by hand:** find migrated users who never changed the password in production and reset them (SQL in the PR description; needs the owner's OK before it runs).
+- **Fix:** the script now sets a random password and sends a reset email. Production checked 2026-12-14 (read-only, with the owner's OK): 0 of 17 accounts still had the old password (the check was confirmed to match a fresh hash of it, and every account has a password hash), so no reset was needed. Resolved.
 - **Test:** `supabase/tests/repo/no_fixed_passwords_test.ts` fails on any literal `password: '…'` outside the test suites (run by `supabase/scripts/test.sh`). Confirmed it failed before the fix.
 - **Lesson:** account-creating scripts use random passwords plus a reset email, never a shared one.
 
@@ -41,7 +41,7 @@ Read this before starting work. Add an entry for every bug found.
 ## 2026-12-14: No per-account limit on AI spend
 - **What happened:** clients can write any JSON to `profiles.clubs`, which goes into every AI prompt, so a subscriber could store a huge map and make each request expensive. There was also no limit on how many AI requests an account could make.
 - **Cause:** no server-side validation of client-writable data that feeds a paid API.
-- **Fix:** migration 007: a check on new `clubs` writes (≤ 30 clubs, names ≤ 40 chars, 0–500 yd) and `ai_usage` + `consume_ai_request()` (service_role only). The AI gate in `_shared/ai.ts` refuses an oversized map (400) and allows 150 AI requests per account per UTC day (429). The Clubs screen clamps yards to 0–500. **Not live until migration 007 is applied and the functions are redeployed, in that order.**
+- **Fix:** migration 007: a check on new `clubs` writes (≤ 30 clubs, names ≤ 40 chars, 0–500 yd) and `ai_usage` + `consume_ai_request()` (service_role only). The AI gate in `_shared/ai.ts` refuses an oversized map (400) and allows 150 AI requests per account per UTC day (429). The Clubs screen clamps yards to 0–500. Migration 007 applied in production 2026-12-14 (`docs/applied-migrations.md`). **The limits are not enforced until the AI functions are redeployed.**
 - **Test:** `supabase/tests/db/ai_usage_test.ts`, `supabase/tests/db/profiles_test.ts` (clubs check), `tests/_shared/ai_test.ts` (size, quota, 429/503), `tests/unit/app/(tabs)/clubs.test.js` (clamp). Broke the quota and size checks and confirmed the tests fail.
 - **Lesson:** validate every client-writable column that ends up in a paid API call, and cap paid calls per account.
 
