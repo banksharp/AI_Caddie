@@ -94,11 +94,12 @@ describe('flushPendingSaves', () => {
     expect(await store.loadActiveRound()).toMatchObject({ roundId: 2, pendingSaves: [{ queueId: 'a' }] });
   });
 
-  it('falls back to the first read when the round was cleared meanwhile', async () => {
-    await store.saveActiveRound({ roundId: 1, pendingSaves: [{ queueId: 'a' }] });
+  it('a round cleared meanwhile (finished) stays cleared', async () => {
+    await store.saveActiveRound({ roundId: 1, pendingSaves: [{ queueId: 'a' }, { queueId: 'b' }] });
     const r = await store.flushPendingSaves(async () => {
       await store.clearActiveRound();
     });
     expect(r.remaining).toEqual([]);
+    expect(await store.loadActiveRound()).toBeNull();
   });
 });

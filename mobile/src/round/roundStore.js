@@ -95,8 +95,10 @@ export async function flushPendingSaves(saveFn) {
     }
   }
 
-  // Re-read so a hole queued meanwhile isn't dropped.
-  const latest = (await loadActiveRound()) || round;
+  // Re-read so a hole queued meanwhile isn't dropped. If the round was cleared meanwhile
+  // (finished), leave it cleared: writing it back would bring a finished round back.
+  const latest = await loadActiveRound();
+  if (!latest) return { flushedIds, remaining: [], lastResult };
   const remaining = latest.pendingSaves.filter((p) => !flushedIds.includes(p.queueId));
   if (latest.roundId === round.roundId) await saveActiveRound({ ...latest, pendingSaves: remaining });
   return { flushedIds, remaining, lastResult };
