@@ -6,7 +6,7 @@ Read this before starting work. Add an entry for every bug found.
 ## 2026-12-15: Course with mapped greens made you set every green by hand
 - **What happened:** on device (PR #10 dev build), Courses near me found Pines Crossing (Auburn, AL), but every hole asked you to tap its green.
 - **Cause:** two things. (1) Its cached map was the empty "none" answer from 2026-12-10, when busy Overpass replied with nothing (the entry below); "none" was kept 30 days. (2) Even with fresh data the course has 15 green outlines in OpenStreetMap but no `golf=hole` lines, so nothing says which green is which hole: the server returns them as `unassigned_greens`, and the app ignored those. Checked against the real OSM data (read-only, via the OSM API, since all public Overpass servers were down or erroring): the server parser gives `partial`, 0 holes, 15 unassigned greens.
-- **Fix:** `course-detail` re-checks a "none" answer after 3 days (was 30). The app outlines the mapped greens; at the course a hole without a green uses the nearest mapped green no other hole uses, right away, with "Use this green" / "Pick another" (`src/geo/greenMatch.js`, `MapGreenBar`); in Set green a tap on or near an outline snaps to that green; a saved green keeps its outline for exact front/back (`buildHoleModels`).
+- **Fix:** `course-detail` re-checks a "none" answer after 3 days (was 30); deployed 2026-12-15 (v7). The app outlines the mapped greens; at the course a hole without a green uses the nearest mapped green no other hole uses, right away, with "Use this green" / "Pick another" (`src/geo/greenMatch.js`, `MapGreenBar`); in Set green a tap on or near an outline snaps to that green; a saved green keeps its outline for exact front/back (`buildHoleModels`).
 - **Test:** `supabase/functions/tests/course-detail/handler_test.ts` ("an empty answer is checked again after 3 days"), `tests/unit/src/geo/greenMatch.test.js`, `tests/unit/app/(tabs)/round.test.js` ("greens on the map but no holes"), `courseApi.test.js` (outline on pins), `MapGreenBar.test.js`. Mutation checks: ignoring used greens and removing the snap each fail 2 tests.
 - **Lesson:** when the server returns data the app doesn't use, check whether that's what the user is missing. Also: an empty answer from a shared service should expire fast.
 
@@ -41,7 +41,7 @@ Read this before starting work. Add an entry for every bug found.
 ## 2026-12-14: subscription-verify gave access to refunded or ended subscriptions
 - **What happened:** verify took the latest expiry date but ignored Apple's status (2 expired, 5 revoked) and the transaction's `revocationDate`. A refunded subscription whose period hadn't ended could be verified again (Restore, or calling the function) and regained access until the old expiry. `subscription-sync` already handled status but not `revocationDate`.
 - **Cause:** the rule was written inline in sync (PR #9) and not shared with verify.
-- **Fix:** `subscriptionEnded()` in `_shared/apple.ts`, used by both functions.
+- **Fix:** `subscriptionEnded()` in `_shared/apple.ts`, used by both functions. Deployed to production 2026-12-15 (subscription-verify v24, subscription-sync v16).
 - **Test:** `tests/subscription-verify/handler_test.ts` ("a refunded or ended subscription is refused …"), `tests/subscription-sync/handler_test.ts` ("a revoked latest transaction …"), `tests/_shared/apple_test.ts` (subscriptionEnded). Broke the check and confirmed the test fails.
 - **Lesson:** one shared function for entitlement rules; a rule copied into two endpoints drifts.
 
@@ -62,7 +62,7 @@ Read this before starting work. Add an entry for every bug found.
 ## 2026-12-14: No per-account limit on AI spend
 - **What happened:** clients can write any JSON to `profiles.clubs`, which goes into every AI prompt, so a subscriber could store a huge map and make each request expensive. There was also no limit on how many AI requests an account could make.
 - **Cause:** no server-side validation of client-writable data that feeds a paid API.
-- **Fix:** migration 007: a check on new `clubs` writes (≤ 30 clubs, names ≤ 40 chars, 0–500 yd) and `ai_usage` + `consume_ai_request()` (service_role only). The AI gate in `_shared/ai.ts` refuses an oversized map (400) and allows 150 AI requests per account per UTC day (429). The Clubs screen clamps yards to 0–500. Migration 007 applied in production 2026-12-14 (`docs/applied-migrations.md`). **The limits are not enforced until the AI functions are redeployed.**
+- **Fix:** migration 007: a check on new `clubs` writes (≤ 30 clubs, names ≤ 40 chars, 0–500 yd) and `ai_usage` + `consume_ai_request()` (service_role only). The AI gate in `_shared/ai.ts` refuses an oversized map (400) and allows 150 AI requests per account per UTC day (429). The Clubs screen clamps yards to 0–500. Migration 007 applied in production 2026-12-14 (`docs/applied-migrations.md`). The AI functions were redeployed 2026-12-15, so the limits are enforced in production.
 - **Test:** `supabase/tests/db/ai_usage_test.ts`, `supabase/tests/db/profiles_test.ts` (clubs check), `tests/_shared/ai_test.ts` (size, quota, 429/503), `tests/unit/app/(tabs)/clubs.test.js` (clamp). Broke the quota and size checks and confirmed the tests fail.
 - **Lesson:** validate every client-writable column that ends up in a paid API call, and cap paid calls per account.
 
