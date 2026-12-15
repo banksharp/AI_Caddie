@@ -625,6 +625,58 @@ describe('GPS round: course data', () => {
     });
   });
 
+  describe('greens on the map but no holes (e.g. Pines Crossing)', () => {
+    const mapGreen = (id, x) => ({ id, center: at(x, 300), polygon: box(x - 12, 288, x + 12, 312) });
+    const G = [mapGreen('w1', 0), mapGreen('w2', 150), mapGreen('w3', 300)];
+    const greensOnly = { course: COURSE, status: 'partial', holes: [], unassigned_greens: G };
+    beforeEach(() => courseApi.getCourseDetail.mockResolvedValue(greensOnly));
+
+    it('at the course: the nearest green is used at once, and "Use this green" saves it', async () => {
+      gps({ position: at(0, 5), accuracyM: 4, ageMs: 0 });
+      await mount();
+      expect(screen.getAllByTestId('map-polygon')).toHaveLength(4); // 3 outlines + the picked green
+      expect(screen.getByText('Green for hole 1 picked from the map')).toBeTruthy();
+      expect(screen.getByText('323')).toBeTruthy();
+      expect(screen.getByText(/^advice hole 1 · 323 yds · shot 2 · osm$/)).toBeTruthy();
+      await press('Use this green');
+      expect(courseApi.saveUserPin).toHaveBeenCalledWith(7, { loopKey: '', holeNumber: 1, par: null, center: G[0].center, tee: null });
+      expect(screen.queryByText('Green for hole 1 picked from the map')).toBeNull();
+      expect(screen.getByText('Edit green for hole 1')).toBeTruthy();
+    });
+
+    it('a green another hole already uses is skipped', async () => {
+      courseApi.getUserPins.mockResolvedValueOnce([{ loop_key: '', hole_number: 2, green_center_lat: G[0].center[0], green_center_lng: G[0].center[1] }]);
+      gps({ position: at(0, 5), accuracyM: 4, ageMs: 0 });
+      await mount();
+      expect(screen.getByText('362')).toBeTruthy(); // to w2
+    });
+
+    it('"Pick another": tapping on a mapped green snaps to its centre', async () => {
+      gps({ position: at(0, 5), accuracyM: 4, ageMs: 0 });
+      await mount();
+      fireEvent.press(screen.getByText('Pick another'));
+      expect(screen.getByText('Tap the middle of the green for hole 1')).toBeTruthy();
+      expect(screen.queryByText('Green for hole 1 picked from the map')).toBeNull();
+      tapMap(at(155, 305));
+      await press('Save green');
+      expect(courseApi.saveUserPin).toHaveBeenCalledWith(7, expect.objectContaining({ holeNumber: 1, center: G[1].center }));
+    });
+
+    it('without a location there is no guess; Set green snaps a tap near an outline, elsewhere it is used as is', async () => {
+      await mount();
+      expect(screen.queryByText(/picked from the map/)).toBeNull();
+      fireEvent.press(screen.getByText('Set green for hole 1'));
+      tapMap(at(5, 318)); // 6 m past w1's edge
+      await press('Save green');
+      expect(courseApi.saveUserPin).toHaveBeenLastCalledWith(7, expect.objectContaining({ center: G[0].center }));
+      fireEvent.press(screen.getByLabelText('Next hole'));
+      fireEvent.press(screen.getByText('Set green for hole 2'));
+      tapMap(at(75, 100));
+      await press('Save green');
+      expect(courseApi.saveUserPin).toHaveBeenLastCalledWith(7, expect.objectContaining({ holeNumber: 2, center: at(75, 100) }));
+    });
+  });
+
   it('editing an existing green, then cancelling', async () => {
     await mount();
     fireEvent.press(screen.getByText('Edit green for hole 1'));

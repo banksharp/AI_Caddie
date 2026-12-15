@@ -146,6 +146,26 @@ describe('buildHoleModels', () => {
     expect([h2.par, h2.tee, h2.length_yds, h2.source]).toEqual([null, [0, 0], 122, 'user']);
   });
 
+  it("a pin on one of the map's greens gets that green's outline (for front/back); a moved pin drops the old outline", () => {
+    const sq = (la, ln) => [[la - 0.001, ln - 0.001], [la - 0.001, ln + 0.001], [la + 0.001, ln + 0.001], [la + 0.001, ln - 0.001]];
+    const detail = {
+      course: { hole_count: 3 },
+      holes: [osmHole(3, { green: { center: [5, 5], polygon: sq(5, 5) } })],
+      unassigned_greens: [{ id: 'w1', center: [1, 1], polygon: sq(1, 1) }, { id: 'w2', center: [2, 2] }],
+    };
+    const pins = [
+      { hole_number: 1, green_center_lat: 1.0002, green_center_lng: 1 }, // on w1
+      { hole_number: 2, green_center_lat: 3, green_center_lng: 3 }, // on no green
+      { hole_number: 3, green_center_lat: 5.0001, green_center_lng: 5 }, // still on its own green
+    ];
+    const [h1, h2, h3] = buildHoleModels(detail, pins);
+    expect(h1.green.polygon).toEqual(sq(1, 1));
+    expect(h2.green.polygon).toBeNull();
+    expect(h3.green.polygon).toEqual(sq(5, 5));
+    const [moved] = buildHoleModels({ holes: [osmHole(1, { green: { center: [5, 5], polygon: sq(5, 5) } })] }, [{ hole_number: 1, green_center_lat: 9, green_center_lng: 9 }]);
+    expect(moved.green.polygon).toBeNull();
+  });
+
   it('a pin without a tee on a hole without a tee keeps length unknown', () => {
     const [h] = buildHoleModels({ course: { hole_count: 1 }, holes: [] }, [{ hole_number: 1, green_center_lat: 1, green_center_lng: 1 }]);
     expect([h.tee, h.length_yds]).toEqual([null, null]);

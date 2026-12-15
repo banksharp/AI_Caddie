@@ -137,3 +137,11 @@ it('a hole without a green still measures', () => {
   fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 100)));
   expect(screen.getByText('109 yds from you')).toBeTruthy();
 });
+
+it("outlines the course's other mapped greens, which are tappable targets for setting a green", () => {
+  const others = [{ id: 'w1', center: at(100, 300), polygon: box(90, 290, 110, 310) }, { id: 'bad', polygon: null }];
+  const { rerender } = render(<HoleMapView hole={hole} mapGreens={others} />);
+  expect(screen.getAllByTestId('map-polygon')).toHaveLength(5); // 3 hazards + green + 1 outline
+  rerender(<HoleMapView hole={hole} />);
+  expect(screen.getAllByTestId('map-polygon')).toHaveLength(4);
+});

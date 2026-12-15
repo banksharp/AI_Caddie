@@ -115,6 +115,11 @@ Response 200:
 `status`: `ready | partial | none | fetching | error`. On `fetching` the app retries
 after 2s, 4s, 8s. On `error` (503) the app falls back to tap-to-set pins.
 
+`unassigned_greens` are mapped greens no `golf=hole` line points to (many courses map greens
+but not holes). The app outlines them; for a hole without a green it uses the nearest one no
+other hole uses (at the course, shown as "picked from the map" until saved), and a tap on or
+near one in Set green mode snaps to its centre. A status of `none` is re-checked after 3 days.
+
 ## `shot-recommendation` (subscription + saved clubs)
 
 Request (validated server-side):
