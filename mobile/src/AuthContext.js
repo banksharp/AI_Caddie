@@ -6,12 +6,8 @@ const AuthContext = createContext(null);
 
 function extractAuthCode(url) {
   if (!url) return null;
-  try {
-    const codeMatch = url.match(/[?&#]code=([^&#]+)/);
-    return codeMatch ? codeMatch[1] : null;
-  } catch {
-    return null;
-  }
+  const codeMatch = url.match(/[?&#]code=([^&#]+)/);
+  return codeMatch ? codeMatch[1] : null;
 }
 
 function extractAuthError(url) {
@@ -36,6 +32,9 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authLinkError, setAuthLinkError] = useState(null);
+  // True until the link that opened the app is handled, and while a link's code is exchanged,
+  // so the callback screen doesn't route before the session exists.
+  const [linkPending, setLinkPending] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
@@ -51,18 +50,30 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    async function exchange(code) {
+      setLinkPending(true);
+      try {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) throw error;
+        setAuthLinkError(null);
+      } catch (err) {
+        setAuthLinkError({ code: 'link_failed', description: err.message });
+      } finally {
+        setLinkPending(false);
+      }
+    }
+
     async function handleDeepLink(url) {
       const code = extractAuthCode(url);
-      if (code) {
-        await supabase.auth.exchangeCodeForSession(code);
-        setAuthLinkError(null);
-        return;
-      }
+      if (code) return exchange(code);
       const linkError = extractAuthError(url);
       if (linkError) setAuthLinkError(linkError);
     }
 
-    Linking.getInitialURL().then(handleDeepLink);
+    Linking.getInitialURL().then(async (url) => {
+      await handleDeepLink(url);
+      setLinkPending(false);
+    });
     const sub = Linking.addEventListener('url', (event) => handleDeepLink(event.url));
     return () => sub.remove();
   }, []);
@@ -97,6 +108,7 @@ export function AuthProvider({ children }) {
         session,
         user: session?.user ?? null,
         loading,
+        linkPending,
         signUp,
         signIn,
         signOut,

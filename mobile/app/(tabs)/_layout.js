@@ -1,8 +1,7 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/AuthContext';
 import { TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
 
 export default function TabLayout() {
   const { signOut } = useAuth();
@@ -21,7 +20,7 @@ export default function TabLayout() {
         headerStyle: { backgroundColor: '#2D6A4F' },
         headerTintColor: '#fff',
         headerRight: () => (
-          <TouchableOpacity onPress={handleLogout} style={{ marginRight: 16 }}>
+          <TouchableOpacity onPress={handleLogout} style={{ marginRight: 16 }} accessibilityLabel="Sign out">
             <Ionicons name="log-out-outline" size={22} color="#fff" />
           </TouchableOpacity>
         ),

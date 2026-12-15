@@ -48,7 +48,7 @@ export default function VerifyEmailScreen() {
         </View>
         <Text style={s.title}>Verify Your Email</Text>
         <Text style={s.message}>
-          We've sent a verification link to
+          {"We've sent a verification link to"}
         </Text>
         <Text style={s.email}>{resendEmail || 'your email'}</Text>
         <Text style={s.message}>
@@ -57,6 +57,11 @@ export default function VerifyEmailScreen() {
         {reason === 'otp_expired' ? (
           <Text style={s.warning}>
             Your previous verification link expired. Tap resend below for a new one.
+          </Text>
+        ) : null}
+        {reason === 'link_failed' ? (
+          <Text style={s.warning}>
+            {"That link couldn't sign you in on this phone. If your email is confirmed, go back and sign in."}
           </Text>
         ) : null}
 
@@ -76,6 +81,7 @@ export default function VerifyEmailScreen() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#2D6A4F', justifyContent: 'center', padding: 24 },
   card: {
+    width: '100%', maxWidth: 520, alignSelf: 'center',
     backgroundColor: '#fff', borderRadius: 16, padding: 28,
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, elevation: 6,
     alignItems: 'center',

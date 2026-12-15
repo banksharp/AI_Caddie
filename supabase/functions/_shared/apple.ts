@@ -108,9 +108,10 @@ export async function getSubscriptionState(
 
   // Apple returns every subscription this customer has in the app. Only the one with this
   // originalTransactionId belongs to the purchase we stored; another chain (e.g. a later
-  // resubscription) must not decide this account's access.
+  // resubscription) must not decide this account's access. A lone item that carries no id at
+  // all is the only one taken without a match.
   const item = items.find((t) => t.originalTransactionId === originalTransactionId)
-    ?? (items.length === 1 ? items[0] : undefined);
+    ?? (items.length === 1 && items[0].originalTransactionId === undefined ? items[0] : undefined);
   if (!item?.signedTransactionInfo) {
     return { state: null, error: `No subscription matching ${originalTransactionId} from Apple` };
   }
@@ -134,6 +135,18 @@ export async function getSubscriptionState(
       transaction,
     },
   };
+}
+
+const STATUS_EXPIRED = 2;
+const STATUS_REVOKED = 5;
+
+/**
+ * True when Apple says the subscription has ended: its status is expired or revoked (refunded),
+ * or the transaction itself carries a revocationDate. Access must stop now, whatever the
+ * transaction's expiresDate says.
+ */
+export function subscriptionEnded(status: number | null, transaction: Record<string, unknown>): boolean {
+  return status === STATUS_EXPIRED || status === STATUS_REVOKED || typeof transaction.revocationDate === 'number';
 }
 
 async function importPKCS8(pem: string) {

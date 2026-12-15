@@ -5,10 +5,10 @@ import { useAuth } from '../../src/AuthContext';
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
-  const { user, loading, authLinkError } = useAuth();
+  const { user, loading, linkPending, authLinkError } = useAuth();
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || linkPending) return;
 
     if (user?.email_confirmed_at) {
       router.replace('/(tabs)');
@@ -22,7 +22,7 @@ export default function AuthCallbackScreen() {
         reason: authLinkError?.code ?? '',
       },
     });
-  }, [loading, user, authLinkError, router]);
+  }, [loading, linkPending, user, authLinkError, router]);
 
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#2D6A4F' }}>
