@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-15: Tapping the map couldn't measure on a hole without a green
+- **What happened:** on device, every tap on a hole with no green set the green ("Tap the middle of the green"), so there was no way to measure to a point. Measuring elsewhere only started from you when the app thought you were at the course, otherwise from the tee.
+- **Cause:** a hole with no green opened green placement automatically, and placement uses the same tap. The measuring origin was the "at this course" position, not your actual location.
+- **Fix:** placing a green is a mode you choose ("Set green for hole N", Cancel to leave), so taps measure by default. Measuring starts from your location wherever you are (miles past 1,000 yds), and from the tee only without a location.
+- **Test:** `tests/unit/app/(tabs)/round.test.js` ("a hole without a green: taps measure …", "measuring uses your location even when you are not at the course"), `HoleMapView.test.js` ("measures from your location even away from the course …"). Put back the old origin and confirmed 3 tests fail. Green-setting tests now press "Set green" first (the deliberate change); "Later" became "Cancel".
+- **Lesson:** don't give one gesture two meanings by default; make the rarer action an explicit mode.
+
 ## 2026-12-15: Keyboard covered the hole form and couldn't be closed
 - **What happened:** on device (PR #10 dev build), typing strokes on the GPS Round screen brought up a number pad that covered the whole form below the map, with no way to close it.
 - **Cause:** the map takes 55% of the screen, so the keyboard covered all of the scroll area under it (iOS can only scroll a focused field into the part of the scroll view left visible). The number pad has no return key, and nothing else closed the keyboard.

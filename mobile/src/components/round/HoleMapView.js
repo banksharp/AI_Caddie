@@ -11,6 +11,8 @@ const polyLL = (poly) => (Array.isArray(poly) ? poly.filter(isPoint).map(ll) : [
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 // Both points are checked by the callers.
 const roundYds = (a, b) => Math.round(yardsBetween(a, b));
+/** "164 yds", or miles once it is too far for yards to mean much (testing from home). */
+const formatDistance = (yds) => (yds < 1000 ? `${yds} yds` : `${(yds / 1760).toFixed(1)} mi`);
 
 const STYLE = {
   green: { fill: 'rgba(144,238,144,0.35)', stroke: '#B7F0B1' },
@@ -89,11 +91,11 @@ const HoleOverlays = memo(function HoleOverlays({ hole }) {
 });
 
 // Lines that move with the golfer / the tapped target.
-const MeasureOverlays = memo(function MeasureOverlays({ origin, green, target }) {
+const MeasureOverlays = memo(function MeasureOverlays({ base, origin, green, target }) {
   return (
     <>
-      {origin && green && !target && (
-        <Polyline coordinates={[ll(origin), ll(green)]} strokeColor="rgba(255,255,255,0.9)" strokeWidth={2} />
+      {base && green && !target && (
+        <Polyline coordinates={[ll(base), ll(green)]} strokeColor="rgba(255,255,255,0.9)" strokeWidth={2} />
       )}
       {target && origin && (
         <Polyline coordinates={[ll(origin), ll(target)]} strokeColor="#FFD60A" strokeWidth={3} />
@@ -109,11 +111,12 @@ const MeasureOverlays = memo(function MeasureOverlays({ origin, green, target })
 /**
  * Satellite map of one hole.
  * Props: hole (merged CourseHole), golfer ([lat,lng] when at the course, else null),
- * fallbackCenter ([lat,lng] course center), pinMode, pendingCenter, onPlaceGreen(point).
- * Tapping the map measures (golfer or tee -> point -> green); in pin mode a tap places the
- * green center instead.
+ * position ([lat,lng] wherever you are, else null), fallbackCenter ([lat,lng] course center),
+ * pinMode, pendingCenter, onPlaceGreen(point).
+ * Tapping the map measures (you, or the tee without a location -> point -> green); in pin
+ * mode a tap places the green center instead.
  */
-function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onPlaceGreen, style }) {
+function HoleMapView({ hole, golfer, position, fallbackCenter, pinMode, pendingCenter, onPlaceGreen, style }) {
   const mapRef = useRef(null);
   const [target, setTarget] = useState(null);
   const holeKey = hole ? `${hole.loop_key || ''}|${hole.hole_number}` : 'none';
@@ -160,7 +163,8 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
   );
 
   const green = pinMode && pendingCenter ? pendingCenter : hasGreenGeom ? hole.green.center : null;
-  const origin = golfer || tee;
+  const fromYou = isPoint(position);
+  const origin = fromYou ? position : tee;
   const toTarget = target && origin ? roundYds(origin, target) : null;
   const targetToGreen = target && green ? roundYds(target, green) : null;
 
@@ -181,7 +185,7 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
         onMapReady={() => recenter(false)}
       >
         <HoleOverlays hole={hole} />
-        {!pinMode && <MeasureOverlays origin={origin} green={green} target={target} />}
+        {!pinMode && <MeasureOverlays base={golfer || tee} origin={origin} green={green} target={target} />}
         {pinMode && pendingCenter && <Marker coordinate={ll(pendingCenter)} pinColor="green" tracksViewChanges={false} />}
       </MapView>
 
@@ -194,7 +198,7 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
       {!pinMode && target && (
         <View style={s.measure}>
           <Text style={s.measureText}>
-            {toTarget != null ? `${toTarget} to target` : 'Target'}
+            {toTarget != null ? `${formatDistance(toTarget)} from ${fromYou ? 'you' : 'tee'}` : 'Target'}
             {targetToGreen != null ? `  ·  ${targetToGreen} to green` : ''}
           </Text>
           <TouchableOpacity

@@ -347,6 +347,7 @@ describe('GPS round: holes', () => {
     courseApi.getCourseDetail.mockResolvedValueOnce({ course: COURSE, status: 'partial', holes: [...nine('a', 0), ...nine('b', 200)] });
     startWith({ courseId: 7, loopKeys: ['b', 'a'], currentHole: 10 });
     await mount();
+    fireEvent.press(screen.getByText('Set green for hole 10'));
     expect(screen.getByText('Tap the middle of the green for hole 10')).toBeTruthy();
     fireEvent(screen.getByTestId('map'), 'press', { nativeEvent: { coordinate: { latitude: at(5, 300)[0], longitude: at(5, 300)[1] } } });
     await press('Save green');
@@ -427,7 +428,7 @@ describe('GPS round: course data', () => {
     courseApi.getUserPins.mockRejectedValueOnce(new Error('offline'));
     await mount();
     expect(screen.getByText("Couldn't load the course map. You can tap each green yourself.")).toBeTruthy();
-    expect(screen.getByText('Tap the middle of the green for hole 1')).toBeTruthy();
+    expect(screen.getByText('Set green for hole 1')).toBeTruthy();
     courseApi.getCourseDetail.mockRejectedValueOnce({});
     await act(async () => fireEvent.press(screen.getByText('Retry')));
     expect(screen.getByText("Couldn't load the course map. You can tap each green yourself.")).toBeTruthy();
@@ -458,7 +459,7 @@ describe('GPS round: course data', () => {
     await saveCourseCache(7, { detail: { status: 'none', holes: [] }, pins: [] });
     courseApi.getCourseDetail.mockResolvedValueOnce({ course: COURSE, status: 'none', holes: [] });
     await mount();
-    expect(screen.getByText('Tap the middle of the green for hole 1')).toBeTruthy();
+    expect(screen.getByText('Set green for hole 1')).toBeTruthy();
   });
 
   it('no course row and no geometry: everything still works without a map centre', async () => {
@@ -501,8 +502,25 @@ describe('GPS round: course data', () => {
     const noGreens = { course: COURSE, status: 'none', holes: [{ ...courseHole(1, 0), green: { center: null } }, { ...courseHole(2, 150), green: { center: null }, tee: null }] };
     beforeEach(() => courseApi.getCourseDetail.mockResolvedValue(noGreens));
 
+    it('a hole without a green: taps measure until you choose to set the green', async () => {
+      gps({ position: at(0, 0), accuracyM: 5, ageMs: 0 });
+      await mount();
+      expect(screen.queryByText(/Tap the middle of the green/)).toBeNull();
+      tapMap(at(0, 100));
+      expect(screen.getByText('109 yds from you')).toBeTruthy();
+      expect(courseApi.saveUserPin).not.toHaveBeenCalled();
+    });
+
+    it('measuring uses your location even when you are not at the course', async () => {
+      gps({ position: at(0, -5000), accuracyM: 5, ageMs: 0 });
+      await mount();
+      tapMap(at(0, 100));
+      expect(screen.getByText('3.2 mi from you')).toBeTruthy();
+    });
+
     it('tap the green and save: stored to the account and shown on the map', async () => {
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 1'));
       expect(screen.getByText('Tap the middle of the green for hole 1')).toBeTruthy();
       tapMap(at(2, 300));
       await press('Save green');
@@ -517,23 +535,17 @@ describe('GPS round: course data', () => {
       startWith({ courseId: 7, currentHole: 2 });
       gps({ position: at(150, 100), accuracyM: 5, ageMs: 0 });
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 2'));
       tapMap(at(150, 300));
       await press('Save green');
       expect(courseApi.saveUserPin).toHaveBeenCalledWith(7, expect.objectContaining({ holeNumber: 2, tee: null }));
       expect(screen.getByText(/^advice hole 2 · \d+ yds · shot 2 · user_pin$/)).toBeTruthy();
     });
 
-    it('"Later" skips the prompt for this hole', async () => {
-      await mount();
-      fireEvent.press(screen.getByText('Later'));
-      expect(screen.getByText('Set green for hole 1')).toBeTruthy();
-      fireEvent.press(screen.getByText('Set green for hole 1'));
-      expect(screen.getByText('Tap the middle of the green for hole 1')).toBeTruthy();
-    });
-
     it('errors without a message are not treated as offline', async () => {
       courseApi.saveUserPin.mockRejectedValueOnce({});
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 1'));
       tapMap(at(2, 300));
       await press('Save green');
       expect(lastAlert().title).toBe('Error');
@@ -542,6 +554,7 @@ describe('GPS round: course data', () => {
     it('server errors are shown and nothing is saved', async () => {
       courseApi.saveUserPin.mockRejectedValueOnce(new Error('new row violates row-level security policy'));
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 1'));
       tapMap(at(2, 300));
       await press('Save green');
       expect(lastAlert()).toMatchObject({ title: 'Error', msg: 'new row violates row-level security policy' });
@@ -551,6 +564,7 @@ describe('GPS round: course data', () => {
     it('offline: saved on the phone, then sent on the next load (keeping later edits)', async () => {
       courseApi.saveUserPin.mockRejectedValueOnce(new Error('Network request failed'));
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 1'));
       tapMap(at(2, 300));
       await press('Save green');
       expect(lastAlert().title).toBe('Saved on this phone');
@@ -571,6 +585,7 @@ describe('GPS round: course data', () => {
       startWith({ courseId: 7, currentHole: 2 });
       courseApi.saveUserPin.mockRejectedValue(new Error('The Internet connection appears to be offline.'));
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 2'));
       tapMap(at(150, 300));
       await press('Save green');
       expect((await loadCourseCache(7)).pins[0]).toMatchObject({ tee_lat: null, _unsynced: true });
@@ -583,6 +598,7 @@ describe('GPS round: course data', () => {
       courseApi.getCourseDetail.mockResolvedValue({ course: COURSE, status: 'fetching', holes: noGreens.holes });
       courseApi.saveUserPin.mockRejectedValueOnce(new Error('fetch failed'));
       await mount();
+      fireEvent.press(screen.getByText('Set green for hole 1'));
       tapMap(at(2, 300));
       await press('Save green');
       await act(async () => fireEvent.press(screen.getByText('Retry')));
@@ -598,7 +614,7 @@ describe('GPS round: course data', () => {
       expect(screen.getByText('Hole 1 · Par 3 · 380 yds')).toBeTruthy(); // server pin's par
       expect(screen.getByText('Edit green for hole 1')).toBeTruthy();
       fireEvent.press(screen.getByLabelText('Next hole'));
-      expect(screen.getByText('Tap the middle of the green for hole 2')).toBeTruthy();
+      expect(screen.getByText('Set green for hole 2')).toBeTruthy();
       view.unmount();
 
       await saveCourseCache(7, { detail: noGreens, pins: [cachedPin] });
