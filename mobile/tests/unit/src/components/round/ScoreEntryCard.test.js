@@ -52,3 +52,14 @@ it('save errors are shown', async () => {
   await act(async () => fireEvent.press(screen.getByText('Save Hole')));
   expect(Alert.alert).toHaveBeenCalledWith('Error', 'No round in progress');
 });
+
+it('both text fields get the Done bar, which closes the keyboard', () => {
+  const { Keyboard } = require('react-native');
+  const { KEYBOARD_DONE_ID } = require('../../../../../src/components/KeyboardDoneBar');
+  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+  render(<ScoreEntryCard holeNumber={1} onSave={jest.fn()} />);
+  expect(screen.getByPlaceholderText('Strokes *').props.inputAccessoryViewID).toBe(KEYBOARD_DONE_ID);
+  expect(screen.getByPlaceholderText('Notes (optional)').props.inputAccessoryViewID).toBe(KEYBOARD_DONE_ID);
+  fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  expect(dismiss).toHaveBeenCalled();
+});

@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-15: Keyboard covered the hole form and couldn't be closed
+- **What happened:** on device (PR #10 dev build), typing strokes on the GPS Round screen brought up a number pad that covered the whole form below the map, with no way to close it.
+- **Cause:** the map takes 55% of the screen, so the keyboard covered all of the scroll area under it (iOS can only scroll a focused field into the part of the scroll view left visible). The number pad has no return key, and nothing else closed the keyboard.
+- **Fix:** the map folds away while the keyboard is open (`src/useKeyboardVisible.js`); a Done bar sits above the keyboard (`src/components/KeyboardDoneBar.js`, on both score fields); dragging the form down or tapping the map closes it.
+- **Test:** `tests/unit/app/(tabs)/round.test.js` ("keyboard" block), `tests/unit/src/components/KeyboardDoneBar.test.js`, `tests/unit/src/useKeyboardVisible.test.js`, `ScoreEntryCard.test.js`, `HoleMapView.test.js`. Removed the map fold and confirmed the test fails. The real keyboard can't be shown in Jest, so it still needs checking on a device.
+- **Lesson:** every number-pad field needs a way to close the keyboard, and a form under a fixed-height panel must be checked with the keyboard up.
+
 ## 2026-12-14: Finishing a round could lose queued scores or bring the round back
 - **What happened:** in the GPS Round tab (PR #10, found in review, not seen on a device), Finish said queued scores "will be sent first" and then "Your round has been saved!", but (a) `finish()` didn't check the queue was empty after flushing, so scores that still failed were dropped once `finishRound` succeeded; (b) if a background retry was already running, `flush()` returned at once and Finish went ahead before it ended; (c) that retry could then write the cleared round back to storage, so a finished round reappeared on the next launch.
 - **Cause:** `flush()` returned nothing and didn't let a second caller wait; `flushPendingSaves` treated "cleared meanwhile" like "read failed" and wrote the round back.

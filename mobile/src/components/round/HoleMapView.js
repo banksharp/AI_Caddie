@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Keyboard } from 'react-native';
 import MapView, { Polygon, Polyline, Marker, Circle } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { bearingDeg, yardsBetween } from '../../geo/distance';
@@ -148,6 +148,7 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
 
   const onPress = useCallback(
     (e) => {
+      Keyboard.dismiss();
       if (e?.nativeEvent?.action === 'marker-press') return;
       const c = e?.nativeEvent?.coordinate;
       if (!c) return;
@@ -164,7 +165,7 @@ function HoleMapView({ hole, golfer, fallbackCenter, pinMode, pendingCenter, onP
   const targetToGreen = target && green ? roundYds(target, green) : null;
 
   return (
-    <View style={[s.wrap, style]}>
+    <View style={[s.wrap, style]} testID="hole-map">
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}

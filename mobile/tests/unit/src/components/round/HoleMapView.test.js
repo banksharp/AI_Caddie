@@ -110,3 +110,12 @@ it('no camera (no geometry, no fallback): nothing to re-center', () => {
   fireEvent.press(screen.getByLabelText('Re-center on hole'));
   expect(camera.animateCamera).not.toHaveBeenCalled();
 });
+
+it('tapping the map also closes the keyboard', () => {
+  const { Keyboard } = require('react-native');
+  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+  render(<HoleMapView hole={hole} golfer={null} />);
+  fireEvent.press(screen.getByTestId('map'), tap(at(0, 200)));
+  expect(dismiss).toHaveBeenCalled();
+  dismiss.mockRestore();
+});

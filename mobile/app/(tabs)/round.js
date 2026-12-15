@@ -10,6 +10,7 @@ import {
   getCourseDetail, getUserPins, saveUserPin, buildHoleModels, holesForRound,
 } from '../../src/courseApi';
 import { useGolferLocation } from '../../src/location/useGolferLocation';
+import { useKeyboardVisible } from '../../src/useKeyboardVisible';
 import {
   distanceSummary, isNearCourse, gpsQuality, yardsBetween,
 } from '../../src/geo/distance';
@@ -262,6 +263,7 @@ function ScoreOnlyRound({ session }) {
       contentContainerStyle={s.scrollContent}
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
     >
       <RoundHeader
         courseName={session.courseName}
@@ -294,6 +296,8 @@ function GpsRound({ session, focused }) {
   const { courseId, loopKeys, currentHole, startingHole, holes: scoredRows, setHole } = session;
   const course = useCourseData(courseId);
   const { upsertPin } = course;
+  // While typing, the map folds away so the form above the keyboard has room.
+  const keyboardVisible = useKeyboardVisible();
 
   const models = useMemo(() => buildHoleModels(course.detail, course.pins), [course.detail, course.pins]);
   const playHoles = useMemo(() => holesForRound(models, loopKeys), [models, loopKeys]);
@@ -427,7 +431,7 @@ function GpsRound({ session, focused }) {
   return (
     <View style={s.gpsWrap}>
       <HoleMapView
-        style={s.map}
+        style={[s.map, keyboardVisible && s.mapFolded]}
         hole={hole}
         golfer={golfer}
         fallbackCenter={fallbackCenter}
@@ -440,6 +444,7 @@ function GpsRound({ session, focused }) {
         contentContainerStyle={s.panelContent}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
         <RoundHeader
           courseName={session.courseName}
@@ -593,6 +598,7 @@ const s = StyleSheet.create({
   center: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' },
   gpsWrap: { flex: 1, backgroundColor: colors.bg },
   map: { height: '55%' },
+  mapFolded: { height: 0 },
   scroll: { flex: 1, backgroundColor: colors.bg },
   // Content is capped on iPad; the map stays full width.
   scrollContent: { padding: 16, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' },
