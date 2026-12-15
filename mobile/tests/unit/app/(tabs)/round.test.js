@@ -624,3 +624,43 @@ describe('GPS round: course data', () => {
     expect(courseApi.saveUserPin).not.toHaveBeenCalled();
   });
 });
+
+// ─────────────────────────────────────────────────────────────
+
+describe('keyboard', () => {
+  const { Keyboard, StyleSheet } = require('react-native');
+  let handlers;
+  beforeEach(() => {
+    handlers = {};
+    jest.spyOn(Keyboard, 'addListener').mockImplementation((evt, fn) => {
+      (handlers[evt] = handlers[evt] || []).push(fn);
+      return { remove: jest.fn() };
+    });
+  });
+  const fire = (evt) => act(async () => (handlers[evt] || []).forEach((fn) => fn({ endCoordinates: { height: 300, screenY: 500 } })));
+  const mapStyle = () => StyleSheet.flatten(screen.getByTestId('hole-map').props.style);
+
+  it('GPS round: the map folds away while typing so the form has room, and comes back after', async () => {
+    startWith({ courseId: 7, courseName: 'Torrey' });
+    await mount();
+    expect(mapStyle().height).toBe('55%');
+    await fire('keyboardWillShow');
+    expect(mapStyle().height).toBe(0);
+    await fire('keyboardWillHide');
+    expect(mapStyle().height).toBe('55%');
+  });
+
+  it('both round screens: drag down or tap outside closes the keyboard', async () => {
+    startWith({ courseId: 7, courseName: 'Torrey' });
+    const gpsView = await mount();
+    const scroll = gpsView.UNSAFE_getByType(require('react-native').ScrollView);
+    expect(scroll.props.keyboardDismissMode).toBe('interactive');
+    expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+    gpsView.unmount();
+
+    startWith();
+    const plain = await mount();
+    const scroll2 = plain.UNSAFE_getByType(require('react-native').ScrollView);
+    expect(scroll2.props.keyboardDismissMode).toBe('interactive');
+  });
+});
