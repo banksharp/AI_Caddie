@@ -10,18 +10,13 @@ it('outside pin mode: Set or Edit green', () => {
   expect(screen.getByText('Edit green for hole 3')).toBeTruthy();
 });
 
-it('pin mode without a tap yet: save disabled; "Later" for a hole without a green', () => {
+it('pin mode without a tap yet: save disabled; Cancel leaves pin mode', () => {
   const onCancel = jest.fn();
   render(<PinSetupBar holeNumber={5} hasGreen={false} pinMode onCancel={onCancel} onSave={jest.fn()} />);
   expect(screen.getByText('Tap the middle of the green for hole 5')).toBeTruthy();
   expect(screen.getByText('Save green')).toBeDisabled();
-  fireEvent.press(screen.getByText('Later'));
+  fireEvent.press(screen.getByText('Cancel'));
   expect(onCancel).toHaveBeenCalled();
-});
-
-it('no cancel button when the hole has no green and no handler', () => {
-  render(<PinSetupBar holeNumber={5} hasGreen={false} pinMode onSave={jest.fn()} />);
-  expect(screen.queryByText('Later')).toBeNull();
 });
 
 it('saves with the chosen par, resetting par on a new hole', async () => {

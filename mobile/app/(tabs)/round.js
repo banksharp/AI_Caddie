@@ -352,10 +352,9 @@ function GpsRound({ session, focused }) {
   const shotNumber = golfer && isPoint(hole?.tee) && yardsBetween(golfer, hole.tee) < 30 ? 1 : 2;
 
   // ── Pins ──
+  // Placing a green is a mode you choose ("Set green"), so taps on the map measure by default.
   const [pinMode, setPinMode] = useState(false);
-  const [pinSkipped, setPinSkipped] = useState(false);
   const [pendingCenter, setPendingCenter] = useState(null);
-  const effectivePinMode = pinMode || (!hasGreen && !pinSkipped && !course.loading);
 
   // ── Hole suggestion ──
   const detectRef = useRef(createHoleDetectionState());
@@ -364,7 +363,6 @@ function GpsRound({ session, focused }) {
 
   useEffect(() => {
     setPinMode(false);
-    setPinSkipped(false);
     setPendingCenter(null);
     setSuggestion(null);
     dismissedRef.current = new Set();
@@ -372,7 +370,7 @@ function GpsRound({ session, focused }) {
   }, [holeNumber]);
 
   useEffect(() => {
-    if (!golfer || effectivePinMode) return;
+    if (!golfer || pinMode) return;
     const sug = suggestHole(golfer, playHoles, holeNumber, scoredNumbers, detectRef.current);
     if (sug && sug.holeNumber !== holeNumber && !dismissedRef.current.has(sug.holeNumber)) {
       setSuggestion(sug);
@@ -421,7 +419,6 @@ function GpsRound({ session, focused }) {
 
   const cancelPin = useCallback(() => {
     setPinMode(false);
-    setPinSkipped(true);
     setPendingCenter(null);
   }, []);
 
@@ -434,8 +431,9 @@ function GpsRound({ session, focused }) {
         style={[s.map, keyboardVisible && s.mapFolded]}
         hole={hole}
         golfer={golfer}
+        position={position}
         fallbackCenter={fallbackCenter}
-        pinMode={effectivePinMode}
+        pinMode={pinMode}
         pendingCenter={pendingCenter}
         onPlaceGreen={setPendingCenter}
       />
@@ -522,7 +520,7 @@ function GpsRound({ session, focused }) {
           }}
         />
 
-        {effectivePinMode && hole && (
+        {pinMode && hole && (
           <PinSetupBar
             holeNumber={holeNumber}
             hasGreen={hasGreen}
@@ -549,7 +547,7 @@ function GpsRound({ session, focused }) {
           />
         )}
 
-        {!effectivePinMode && hole && (
+        {!pinMode && hole && (
           <PinSetupBar
             holeNumber={holeNumber}
             hasGreen={hasGreen}
