@@ -86,6 +86,17 @@ Waiting on production steps (each needs the owner's OK first):
 2. Done 2026-12-14: no account still has the old fixed password (0 of 17); nothing to reset.
 3. The app changes (PKCE links, purchase finishing, clubs clamp) ship in the next store build.
 
+## Device-test fixes (2026-12-15, merged into `gps-rounds`)
+
+From the owner's dev-build test (entries dated 2026-12-15 in `docs/bug-log.md`):
+- PR #15: the keyboard no longer covers the hole form (map folds away, Done bar, drag down).
+- PR #16: tap anywhere on the map to measure from your location; Set green is now a mode you
+  choose instead of opening by itself.
+- Greens from the map: mapped greens without hole lines are used automatically (nearest
+  unused, confirm with "Use this green") or by tapping an outline; `course-detail` re-checks
+  empty answers after 3 days. **`course-detail` must be redeployed** for the 3-day re-check
+  (Pines Crossing and Pebble Beach have stale empty answers from 2026-12-10).
+
 ## Next steps
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.

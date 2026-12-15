@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-15: Course with mapped greens made you set every green by hand
+- **What happened:** on device (PR #10 dev build), Courses near me found Pines Crossing (Auburn, AL), but every hole asked you to tap its green.
+- **Cause:** two things. (1) Its cached map was the empty "none" answer from 2026-12-10, when busy Overpass replied with nothing (the entry below); "none" was kept 30 days. (2) Even with fresh data the course has 15 green outlines in OpenStreetMap but no `golf=hole` lines, so nothing says which green is which hole: the server returns them as `unassigned_greens`, and the app ignored those. Checked against the real OSM data (read-only, via the OSM API, since all public Overpass servers were down or erroring): the server parser gives `partial`, 0 holes, 15 unassigned greens.
+- **Fix:** `course-detail` re-checks a "none" answer after 3 days (was 30). The app outlines the mapped greens; at the course a hole without a green uses the nearest mapped green no other hole uses, right away, with "Use this green" / "Pick another" (`src/geo/greenMatch.js`, `MapGreenBar`); in Set green a tap on or near an outline snaps to that green; a saved green keeps its outline for exact front/back (`buildHoleModels`).
+- **Test:** `supabase/functions/tests/course-detail/handler_test.ts` ("an empty answer is checked again after 3 days"), `tests/unit/src/geo/greenMatch.test.js`, `tests/unit/app/(tabs)/round.test.js` ("greens on the map but no holes"), `courseApi.test.js` (outline on pins), `MapGreenBar.test.js`. Mutation checks: ignoring used greens and removing the snap each fail 2 tests.
+- **Lesson:** when the server returns data the app doesn't use, check whether that's what the user is missing. Also: an empty answer from a shared service should expire fast.
+
 ## 2026-12-15: Tapping the map couldn't measure on a hole without a green
 - **What happened:** on device, every tap on a hole with no green set the green ("Tap the middle of the green"), so there was no way to measure to a point. Measuring elsewhere only started from you when the app thought you were at the course, otherwise from the tee.
 - **Cause:** a hole with no green opened green placement automatically, and placement uses the same tap. The measuring origin was the "at this course" position, not your actual location.
