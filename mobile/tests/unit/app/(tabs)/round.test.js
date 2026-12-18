@@ -19,8 +19,9 @@ jest.mock('../../../../src/courseApi', () => ({
 // Tested on its own; here it only shows what the screen passes it.
 jest.mock('../../../../src/components/round/ShotAdviceCard', () => {
   const { Text: T } = require('react-native');
-  return function ShotAdviceCard({ distances, shotNumber, source, hole }) {
-    return <T>{`advice hole ${hole.number} · ${distances.center} yds · shot ${shotNumber} · ${source}`}</T>;
+  return function ShotAdviceCard({ distances, shotNumber, source, hole, targetYds }) {
+    const target = targetYds == null ? '' : ` · target ${Math.round(targetYds)}`;
+    return <T>{`advice hole ${hole.number} · ${distances?.center} yds · shot ${shotNumber} · ${source}${target}`}</T>;
   };
 });
 // Tested on its own; here it just starts the round it is given.
@@ -237,6 +238,23 @@ describe('GPS round: yardage and advice', () => {
     await mount();
     expect(screen.getByText('advice hole 1 · 164 yds · shot 2 · osm')).toBeTruthy();
     expect(screen.getByText('Weak GPS')).toBeTruthy();
+  });
+
+  it('a target tapped on the map is what Ask Club Sense advises for', async () => {
+    gps({ position: at(0, 150), accuracyM: 4, ageMs: 1000 });
+    await mount();
+    const tapMap = (p) => act(async () => fireEvent(screen.getByTestId('map'), 'press', { nativeEvent: { coordinate: { latitude: p[0], longitude: p[1] } } }));
+    await tapMap(at(0, 250)); // 100 m ahead
+    expect(screen.getByText('advice hole 1 · 164 yds · shot 2 · osm · target 109')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByLabelText('Clear measurement')));
+    expect(screen.getByText('advice hole 1 · 164 yds · shot 2 · osm')).toBeTruthy();
+  });
+
+  it('no GPS fix: a tapped target is measured from the tee', async () => {
+    await mount();
+    expect(screen.queryByText(/^advice/)).toBeNull();
+    await act(async () => fireEvent(screen.getByTestId('map'), 'press', { nativeEvent: { coordinate: { latitude: at(0, 200)[0], longitude: at(0, 200)[1] } } }));
+    expect(screen.getByText(/^advice hole 1 · .* · target 219$/)).toBeTruthy();
   });
 
   it('away from the course: "Not at this course" and no advice', async () => {

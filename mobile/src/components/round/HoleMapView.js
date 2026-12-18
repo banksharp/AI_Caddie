@@ -136,7 +136,7 @@ const MeasureOverlays = memo(function MeasureOverlays({ base, origin, green, tar
  * Tapping the map measures (you, or the tee without a location -> point -> green); in pin
  * mode a tap places the green center instead.
  */
-function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, onLongPress, testSpot, style }) {
+function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, onLongPress, onTargetChange, testSpot, style }) {
   const mapRef = useRef(null);
   const [target, setTarget] = useState(null);
   const holeKey = hole ? `${hole.loop_key || ''}|${hole.hole_number}` : 'none';
@@ -159,6 +159,11 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
   useEffect(() => {
     setTarget(null);
   }, [holeKey]);
+
+  // The round screen uses the tapped target for Ask Club Sense.
+  useEffect(() => {
+    onTargetChange?.(target);
+  }, [target, onTargetChange]);
 
   // New hole, or its framing changed (course data arrived, green just set): frame the hole.
   const cameraKey = camera

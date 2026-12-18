@@ -9,6 +9,8 @@ export const WIND_DIRECTIONS = [
 export const ELEVATIONS = ['flat', 'uphill', 'downhill'] as const;
 export const HAZARD_KINDS = ['bunker', 'water', 'lateral_water', 'ob'] as const;
 export const SOURCES = ['osm', 'user_pin', 'manual'] as const;
+/** What distance_to_pin_yds measures to: the green (default) or a spot the golfer tapped on the map. */
+export const AIM_POINTS = ['green', 'map_target'] as const;
 export const SHOT_TYPES = [
   'full', 'three_quarter', 'knockdown', 'punch', 'layup', 'pitch', 'chip', 'bunker', 'putt',
 ] as const;
@@ -45,6 +47,9 @@ export type ShotRequest = {
   hazards: ShotHazard[];
   gps_accuracy_yds: number | null;
   source: typeof SOURCES[number] | null;
+  aim_point: typeof AIM_POINTS[number] | null;
+  /** With aim_point map_target: the distance to the green centre, for context. */
+  distance_to_green_yds: number | null;
 };
 
 const isMissing = (v: unknown) => v === undefined || v === null;
@@ -147,6 +152,11 @@ export function parseShotRequest(body: unknown): { ok: true; value: ShotRequest 
   const source = optEnum(b.source, SOURCES, 'source');
   if (source && typeof source === 'object') return fail(source.error);
 
+  const aim = optEnum(b.aim_point, AIM_POINTS, 'aim_point');
+  if (aim && typeof aim === 'object') return fail(aim.error);
+  const toGreen = optNumber(b.distance_to_green_yds, 1, 750, 'distance_to_green_yds');
+  if (typeof toGreen === 'string') return fail(toGreen);
+
   return {
     ok: true,
     value: {
@@ -161,6 +171,8 @@ export function parseShotRequest(body: unknown): { ok: true; value: ShotRequest 
       hazards,
       gps_accuracy_yds: acc,
       source: source as ShotRequest['source'],
+      aim_point: aim as ShotRequest['aim_point'],
+      distance_to_green_yds: toGreen,
     },
   };
 }
@@ -219,6 +231,8 @@ const WIND_LABEL: Record<WindDirection, string> = {
 
 export function buildPrompt(req: ShotRequest, bag: BagClub[]): string {
   const pin = req.distance_to_pin_yds;
+  // A spot tapped on the map (a layup, a corner of the dogleg) replaces the green as the target.
+  const toSpot = req.aim_point === 'map_target';
   const hasWind = !!req.wind && req.wind.direction !== 'calm';
   const hasElevation = !!req.elevation && req.elevation !== 'flat';
 
@@ -247,7 +261,12 @@ export function buildPrompt(req: ShotRequest, bag: BagClub[]): string {
     'Situation:',
   ];
   if (holeBits.length) lines.push(`- ${holeBits.join(', ')}`);
-  lines.push(`- Distance (GPS, yards): ${green.join(' / ')}${depth !== null && depth > 0 ? ` (green is ${depth} yds deep)` : ''}`);
+  if (toSpot) {
+    const greenNote = req.distance_to_green_yds !== null ? ` (the green centre is ${req.distance_to_green_yds})` : '';
+    lines.push(`- Distance (GPS, yards): ${pin} to the spot I tapped on the map${greenNote}`);
+  } else {
+    lines.push(`- Distance (GPS, yards): ${green.join(' / ')}${depth !== null && depth > 0 ? ` (green is ${depth} yds deep)` : ''}`);
+  }
   lines.push(`- Lie: ${req.lie ? req.lie.replace(/_/g, ' ') : 'not given'}`);
   lines.push(`- Wind: ${hasWind ? `${req.wind!.strength_mph} mph, ${WIND_LABEL[req.wind!.direction]}` : req.wind ? 'calm' : 'not given'}`);
   lines.push(`- Elevation: ${req.elevation ?? 'not given'}`);
@@ -261,12 +280,16 @@ export function buildPrompt(req: ShotRequest, bag: BagClub[]): string {
     '',
     'Instructions:',
     '- Choose `club` and `alternateClub` only from my bag, using the names exactly as written. Use "" for alternateClub if there is no sensible second choice.',
-    '- When hazards guard the green, use the front/back distances to pick a target and club that keeps the likely miss away from them.',
+    toSpot
+      ? '- Play this shot to the spot I tapped on the map, not to the green: pick the club that carries there and keeps the likely miss away from hazards.'
+      : '- When hazards guard the green, use the front/back distances to pick a target and club that keeps the likely miss away from them.',
     hasWind || hasElevation
       ? '- Give playsLikeYds as an estimate of the effective distance after wind/elevation, with short playsLikeNotes saying what you adjusted for.'
       : '- No wind or elevation was given: set playsLikeYds equal to carryNeededYds and leave playsLikeNotes empty.',
     '- carryNeededYds is the carry distance to your chosen target, not necessarily the pin.',
-    '- aimOffsetYds is how far left/right of the pin to aim (0 with aimSide "center").',
+    toSpot
+      ? '- aimOffsetYds is how far left/right of that spot to aim (0 with aimSide "center").'
+      : '- aimOffsetYds is how far left/right of the pin to aim (0 with aimSide "center").',
     '- hazardsInPlay lists only hazards that matter for this shot; it may be empty.',
     '- Keep every bullet and note to one short sentence. At most 4 items per list.',
   );

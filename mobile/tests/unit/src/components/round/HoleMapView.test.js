@@ -67,6 +67,19 @@ it('tapping measures from the golfer to the target and on to the green; close cl
   expect(screen.queryByText(/from you/)).toBeNull();
 });
 
+it('reports the tapped target (for Ask Club Sense), and null when cleared or on a new hole', () => {
+  const onTargetChange = jest.fn();
+  const { rerender } = render(<HoleMapView hole={hole} onTargetChange={onTargetChange} />);
+  expect(onTargetChange).toHaveBeenLastCalledWith(null);
+  fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 200)));
+  expect(onTargetChange).toHaveBeenLastCalledWith(at(0, 200));
+  fireEvent.press(screen.getByLabelText('Clear measurement'));
+  expect(onTargetChange).toHaveBeenLastCalledWith(null);
+  fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 100)));
+  rerender(<HoleMapView hole={{ ...hole, hole_number: 5 }} onTargetChange={onTargetChange} />);
+  expect(onTargetChange).toHaveBeenLastCalledWith(null);
+});
+
 it('without a golfer or tee, or without a green, the label shrinks', () => {
   const noTee = { ...hole, tee: null, green: {} };
   render(<HoleMapView hole={noTee} golfer={null} />);
