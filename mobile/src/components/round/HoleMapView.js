@@ -136,7 +136,7 @@ const MeasureOverlays = memo(function MeasureOverlays({ base, origin, green, tar
  * Tapping the map measures (you, or the tee without a location -> point -> green); in pin
  * mode a tap places the green center instead.
  */
-function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, style }) {
+function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, onLongPress, style }) {
   const mapRef = useRef(null);
   const [target, setTarget] = useState(null);
   const holeKey = hole ? `${hole.loop_key || ''}|${hole.hole_number}` : 'none';
@@ -182,6 +182,15 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
     [pinMode, onPlaceGreen],
   );
 
+  // Test location (development builds): long-press to stand on that spot.
+  const longPress = useCallback(
+    (e) => {
+      const c = e?.nativeEvent?.coordinate;
+      if (c) onLongPress([c.latitude, c.longitude]);
+    },
+    [onLongPress],
+  );
+
   const green = pinMode && pendingCenter ? pendingCenter : hasGreenGeom ? hole.green.center : null;
   const fromYou = isPoint(position);
   const origin = fromYou ? position : tee;
@@ -202,6 +211,7 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
         pitchEnabled={false}
         toolbarEnabled={false}
         onPress={onPress}
+        onLongPress={onLongPress ? longPress : undefined}
         onMapReady={() => recenter(false)}
       >
         <OtherGreens greens={mapGreens} />

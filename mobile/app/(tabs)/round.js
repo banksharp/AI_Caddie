@@ -10,6 +10,7 @@ import {
   getCourseDetail, getUserPins, saveUserPin, buildHoleModels, holesForRound,
 } from '../../src/courseApi';
 import { useGolferLocation } from '../../src/location/useGolferLocation';
+import { useTestLocation } from '../../src/location/testLocation';
 import { useKeyboardVisible } from '../../src/useKeyboardVisible';
 import {
   distanceSummary, isNearCourse, gpsQuality, yardsBetween,
@@ -23,6 +24,7 @@ import YardagePanel from '../../src/components/round/YardagePanel';
 import HazardList from '../../src/components/round/HazardList';
 import PinSetupBar from '../../src/components/round/PinSetupBar';
 import MapGreenBar from '../../src/components/round/MapGreenBar';
+import TestLocationBar from '../../src/components/round/TestLocationBar';
 import ScoreEntryCard from '../../src/components/round/ScoreEntryCard';
 import Scorecard from '../../src/components/round/Scorecard';
 import ShotAdviceCard from '../../src/components/round/ShotAdviceCard';
@@ -330,6 +332,7 @@ function GpsRound({ session, focused }) {
 
   // ── Location (only while this tab is focused) ──
   const loc = useGolferLocation({ enabled: focused });
+  const testLoc = useTestLocation(); // development builds only
   const [explainReady, setExplainReady] = useState(false);
   const [explainDismissed, setExplainDismissed] = useState(false);
   useEffect(() => {
@@ -463,6 +466,7 @@ function GpsRound({ session, focused }) {
         pinMode={pinMode}
         pendingCenter={pendingCenter}
         onPlaceGreen={placeGreen}
+        onLongPress={testLoc.active ? testLoc.setPoint : undefined}
       />
       <ScrollView
         style={s.scroll}
@@ -528,6 +532,8 @@ function GpsRound({ session, focused }) {
             </TouchableOpacity>
           </View>
         )}
+
+        {testLoc.active && <TestLocationBar hole={hole} onGo={testLoc.setPoint} />}
 
         <HoleNavigator
           holeNumber={holeNumber}

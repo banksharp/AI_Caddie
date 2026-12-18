@@ -2,6 +2,10 @@ import { AppState, Linking } from 'react-native';
 import * as Location from 'expo-location';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import useDefault, { useGolferLocation } from '../../../../src/location/useGolferLocation';
+import { getTestPoint, setTestLocation } from '../../../../src/location/testLocation';
+
+// Load the saved Test location setting before any hook mounts (it is read once per app run).
+beforeAll(() => getTestPoint());
 
 let appStateListener;
 let watcher;
@@ -144,4 +148,37 @@ it('results after unmount do not update state', async () => {
   unmount();
   await act(async () => resolvePerm({ status: 'granted' }));
   expect(await req()).toBe('granted');
+});
+
+describe('Test location (development builds)', () => {
+  afterEach(() => act(() => setTestLocation({ enabled: false, point: null })));
+
+  it('uses the chosen spot instead of GPS, as a fresh, accurate fix with permission granted', async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ status: 'denied' });
+    await setTestLocation({ enabled: true, point: [36.5, -121.9] });
+    const { result } = renderHook(() => useGolferLocation({ enabled: true }));
+    await act(async () => {});
+    expect(result.current).toMatchObject({ status: 'granted', position: [36.5, -121.9], accuracyM: 3, ageMs: 0 });
+    expect(Location.watchPositionAsync).not.toHaveBeenCalled();
+    await act(() => setTestLocation({ point: [36.6, -121.8] }));
+    expect(result.current.position).toEqual([36.6, -121.8]);
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ status: 'granted' });
+  });
+
+  it('no spot chosen yet: still locating', async () => {
+    await setTestLocation({ enabled: true, point: null });
+    const { result } = renderHook(() => useGolferLocation({ enabled: true }));
+    await act(async () => {});
+    expect(result.current).toMatchObject({ status: 'granted', position: null, accuracyM: null, ageMs: null });
+  });
+
+  it('turning it off goes back to real GPS', async () => {
+    await setTestLocation({ enabled: true, point: [36.5, -121.9] });
+    const { result } = renderHook(() => useGolferLocation({ enabled: true }));
+    await act(async () => {});
+    await act(() => setTestLocation({ enabled: false }));
+    await waitFor(() => expect(watcher).toBeTruthy());
+    act(() => watcher(fix(2, 2)));
+    expect(result.current.position).toEqual([2, 2]);
+  });
 });

@@ -145,3 +145,19 @@ it("outlines the course's other mapped greens, which are tappable targets for se
   rerender(<HoleMapView hole={hole} />);
   expect(screen.getAllByTestId('map-polygon')).toHaveLength(4);
 });
+
+describe('long press (Test location)', () => {
+  it('passes the pressed spot to onLongPress', () => {
+    const onLongPress = jest.fn();
+    render(<HoleMapView hole={hole} onLongPress={onLongPress} />);
+    fireEvent(screen.getByTestId('map'), 'longPress', tap(at(5, 100)));
+    expect(onLongPress).toHaveBeenCalledWith(at(5, 100));
+    fireEvent(screen.getByTestId('map'), 'longPress', { nativeEvent: {} });
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing without a handler', () => {
+    render(<HoleMapView hole={hole} />);
+    expect(screen.getByTestId('map').props.onLongPress).toBeUndefined();
+  });
+});

@@ -98,6 +98,14 @@ From the owner's dev-build test (entries dated 2026-12-15 in `docs/bug-log.md`):
   empty answers after 3 days. `course-detail` deployed 2026-12-15 (v7, JWT on), so the stale
   empty answers for Pines Crossing and Pebble Beach (2026-12-10) are re-fetched on next open.
 
+## Test location (2026-12-18, branch `test-location`)
+
+For trying GPS rounds away from a course in a development build: Profile → On the course →
+**Test location** (only shown when `__DEV__` is true, so never in App Store builds). When it's
+on, the round's GPS and "Courses near me" use a chosen spot: long-press the map, or use the
+Tee / Fairway / Green buttons in the round. Code: `mobile/src/location/testLocation.js`,
+`mobile/src/components/round/TestLocationBar.js`.
+
 ## Next steps
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.
