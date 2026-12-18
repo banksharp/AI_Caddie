@@ -1,6 +1,7 @@
 # Handoff: GPS rounds
 
-Status as of 2026-12-15. Update this file when the status changes.
+Status as of 2026-12-18. Update this file when the status changes. Start with
+"Where we are" and "Next steps" at the bottom; the sections in between are history.
 
 ## Done and live
 
@@ -9,7 +10,7 @@ Status as of 2026-12-15. Update this file when the status changes.
 - Version 1.2.0 with the new login screen builds from `main` (see CLAUDE.md). The user
   has release notes and an updated App Store description for it.
 
-## Built, not deployed: branch `gps-rounds` (open PR into `main`)
+## GPS rounds: built 2026-10 to 2026-12, merged to `main` 2026-12-18 (PRs #10, #19, #25)
 
 GPS course map, live yardage and "Ask Club Sense" shot advice in the Round tab, plus
 iPad width caps on all screens. Contracts and product decisions: `docs/gps-contracts.md`.
@@ -111,32 +112,86 @@ Tee / Fairway / Green buttons in the round. Code: `mobile/src/location/testLocat
 - `shot-recommendation` redeployed (v7, JWT on) with the tapped-target wording (PR #21); OPTIONS 200, POST without a login 401.
 - Pebble Beach (course id 1) was still `none` with 0 holes: Overpass answered Supabase with 406 and the mirrors were never tried (bug log 2026-12-18). Fixed in PR #23; `course-detail` (v9) and `course-search` (v9) redeployed 2026-12-18, JWT on, OPTIONS 200 / POST without a login 401. Confirmed on device: Pebble Beach now loads all 18 holes with hazards, and Tee / Fairway / Green and the hole numbers work.
 
+## Where we are (2026-12-18)
+
+- **`main` has everything.** GPS rounds, the review fixes, the device-test fixes, Test location,
+  target-based advice, the Pebble Beach fixes and the Overpass fix are all merged (`gps-rounds`
+  went into `main` via PR #25; `gps-rounds` and `main` are identical). New work can branch from
+  `main` and PR straight into it.
+- **Server is live and current:** `shot-recommendation` v7, `course-detail` v9, `course-search` v9
+  (all JWT on), migrations 006 and 007 applied.
+- **Checked on device (2026-12-18, dev build + Test location):** Pebble Beach loads all 18 holes
+  with hazards; hole numbers and Tee / Fairway / Green work; Ask Club Sense uses the tapped
+  target's yardage.
+- **Not released:** the App Store version is still 1.2.0 without GPS. Every app change ships only
+  in the next store build (no expo-updates).
+- **Production course cache (2026-12-18):** 9 courses: 1 `ready` (Pebble Beach), 1 `none` from
+  2026-12-10 (likely Pines Crossing, which has 15 mapped greens and no hole lines in OSM; it
+  re-fetches on its next open and should come back `partial`), 7 `unknown` (found in search,
+  never opened; they download on first open).
+
+### Testing on a phone away from the Mac
+
+The dev build on the owner's phone (from 2026-12-15) has every native module needed; JS-only
+changes need no new build. From `mobile/`: `npx expo start --tunnel --dev-client` (the tunnel
+works on any network; `@expo/ngrok` is installed). Scan the QR (dev-client link
+`exp+my-caiddie://expo-development-client/?url=<tunnel url>`) or enter the tunnel URL in the dev
+client. Then Profile → Test location to "stand" anywhere on a course. The iOS Simulator needs the
+full Xcode app, which the owner chose not to install.
+
+## Course data: making every course fully mapped (researched 2026-12-18)
+
+Goal from the owner: open any course, even a small local one, and have every hole mapped, with
+the app knowing which hole you're on. OpenStreetMap alone can't do that: many local courses have
+no holes drawn (Pines Crossing has greens only). Options compared from each vendor's own pages
+(prices and terms as read 2026-12-18; not negotiated or verified with the vendors):
+
+| | iGolf | GolfKit | golfdata.io | Golf Intelligence |
+|---|---|---|---|---|
+| Courses | 40,000+ worldwide | 30,000+ (18,000 with holes mapped) | 32,000+ | 34,000+ |
+| Map detail | Full: greens F/C/B, tees, fairways, bunkers, water, hole lines | Full: polygons, greens F/C/B, hole numbers, tee-to-green line | Green GPS points + scorecard only | Full: polygons, greens F/C/B, hole outlines |
+| Price | Sales only, 30-day trial | Prepaid per call, ~$0.001 per item (about 1–3¢ per course) | $25/mo (50 courses) to $399/mo (10,000); $0.30 one-off | $399/mo minimum with users; credits per golfer per load |
+| Store on our server for all users | Unknown (contract) | No: 24 h, same user's session | Yes, while subscribed | No: per device, up to 1 year |
+| May go to the AI (Ask Club Sense) | Unknown | Unknown (API terms not read) | Not forbidden | No: terms ban AI providers |
+
+Conclusions:
+- Golf Intelligence is ruled out: its terms forbid passing data to an AI, and it is the costliest.
+- iGolf is likely the best data (most golf GPS apps use it), but price and terms need a sales
+  conversation. Ask: may we store maps server-side for all users, and use them in AI advice?
+- GolfKit is cheap and detailed but only allows a 24-hour per-user cache, so each golfer's round
+  would re-download the course; its API terms (incl. AI use) are still unread.
+- golfdata.io fills exactly what OSM usually lacks at local courses (every green's position, hole
+  numbers, scorecard) and may be stored; it has no hazards or fairways.
+- Golfbert's site would not load, so it isn't compared.
+- A free complement for later: learn unmapped courses from real rounds (where golfers score each
+  hole and the greens they confirm), shared anonymously.
+
+Sources: golfintelligence.com (api-pricing, golf-course-gps, golf-courses-for-developers,
+terms-of-use), golfkit.dev (home, pricing, terms), golfdata.io (home, pricing, terms, golf-api),
+igolf.com (home, developers, solutions/golf-course-data, terms-of-use).
+
 ## Next steps
 
-1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.
-   `course-search` (place fixes) and `legal-pages` (redirect) were deployed 2026-12-09 and
-   checked live. Device test (2026-12-09): Photon and Nominatim return 403 to Supabase's servers,
-   so name search and town lookups use Geoapify (`GEOAPIFY_API_KEY` secret is set, free plan
-   3,000 credits/day, about 4 per name search). LocationIQ keys were rejected and that path was
-   removed (its secret can be unset). Empty nearby cells are no longer trusted. Deployed
-   2026-12-09. Overpass (nearby search and course maps) was overloaded all day: watch it. Next: review and merge PR #10.
-2. Development build, in the user's own Terminal:
-   `cd mobile && npx eas-cli build --platform ios --profile development`.
-   Maps and location are new native modules, so a dev build is needed.
-3. Decided 2026-12-09:
-   - Retry stays a plain reload, without `refresh: true`. It only shows while a map is loading
-     or after a failed fetch. The server already re-fetches a failed course after its cooldown,
-     and honours `refresh` only for maps 7+ days old, so forcing it would change nothing.
-   - `legal-pages` now redirects (302) to the GitHub Pages copies, the URLs App Store Connect
-     lists. The stale `supabase/legal-pages/` copies are deleted. Deployed 2026-12-09. The privacy page's Location section goes live when PR #10 merges,
-     since Pages serves `main`.
-4. Add a few end-to-end tests (Maestro or Detox) for sign-in, subscribe and a GPS round
-   once a dev build exists.
-5. On-device testing (listed by the round UI engineer): map camera zoom/rotation, tap-to-measure
-   vs marker taps, OSM label vs Apple legal label, polygons/circles under the New Architecture,
-   location permission flow (denied → Settings → back), airplane mode mid-round, kill/resume,
-   offline green setup, two-nines courses, a two-course facility (TPC Sawgrass), name search,
-   slow first course fetch, keyboard on small iPhones,
-   AI advice as subscriber vs not, Tournament mode. Compare yardages with a rangefinder.
-6. Before release: App Store privacy label → Coarse Location, not linked, app functionality;
-   bump the app version; add a GPS section to the App Store description.
+1. **Course data decision (owner).** Recommended: add golfdata.io ($25–79/mo) next to OSM for
+   green positions + hole numbers, and ask iGolf for a quote with the two questions above. Before
+   paying, the owner checks coverage of their local courses with the free trials (golfdata.io: 10
+   free course requests; GolfKit: free starting credit). Claude can't create accounts.
+   Then: design how the second source plugs into `_shared/courseProvider.ts` (choose the source
+   with the more complete holes per course; keep OSM attribution where OSM is used).
+2. **Start downloading a course as soon as it's picked in search** (app-only), so the map is
+   usually ready when the round opens; the first download took up to a minute.
+3. **Nightly retry job** for courses in `error` or `none` (a scheduled edge function; deploy needs
+   the owner's OK).
+4. Add a few end-to-end tests (Maestro or Detox) for sign-in, subscribe and a GPS round.
+5. On-device testing still to do: map camera zoom/rotation, location permission flow (denied →
+   Settings → back), airplane mode mid-round, kill/resume, offline green setup, two-nines courses,
+   a two-course facility (TPC Sawgrass), slow first course fetch, keyboard on small iPhones, AI
+   advice as subscriber vs not, Tournament mode. Compare yardages with a rangefinder.
+6. Before release: App Store privacy label → Coarse Location, not linked, app functionality; bump
+   the app version past 1.2.0; add a GPS section to the App Store description; then build and
+   submit from the owner's Terminal (see CLAUDE.md).
+
+Earlier decisions still in force: Retry stays a plain reload (no `refresh: true`); `legal-pages`
+redirects to the GitHub Pages copies; name search and town lookups use Geoapify because Photon and
+Nominatim refuse Supabase's servers (403), and Overpass's main server refuses them too (406), so the
+mirrors carry course maps.

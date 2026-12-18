@@ -79,7 +79,7 @@ by EAS (`appVersionSource: remote`). App version is 1.2.0 in `mobile/app.json`. 
 expo-updates, so every app change ships in a store build. A development build
 (`--profile development`) plus `npx expo start` gives live reload on a phone.
 
-## Current work: GPS rounds (branch `gps-rounds`, not merged or deployed)
+## GPS rounds (merged to `main` and server-side live 2026-12-18; not yet in a store build)
 
 Course map + GPS yardage + "Ask Club Sense" shot advice in the Round tab. Contracts and
 product decisions are in `docs/gps-contracts.md` (read it first). Decisions: free
@@ -96,4 +96,5 @@ Work was split across four parallel agents (files per owner):
 - Round UI: `mobile/app/(tabs)/round.js`, `history.js`, `mobile/src/api.js`, `mobile/src/courseApi.js`,
   `mobile/src/round/*`, `mobile/src/components/round/*`.
 
-See `docs/HANDOFF.md` for the latest status and next steps.
+See `docs/HANDOFF.md` for the latest status and next steps (next up: choosing a course data
+provider so every course is fully mapped). New work branches from `main` and PRs into `main`.
