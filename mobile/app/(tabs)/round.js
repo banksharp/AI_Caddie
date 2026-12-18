@@ -10,16 +10,19 @@ import {
   getCourseDetail, getUserPins, saveUserPin, buildHoleModels, holesForRound,
 } from '../../src/courseApi';
 import { useGolferLocation } from '../../src/location/useGolferLocation';
+import { useKeyboardVisible } from '../../src/useKeyboardVisible';
 import {
   distanceSummary, isNearCourse, gpsQuality, yardsBetween,
 } from '../../src/geo/distance';
 import { createHoleDetectionState, suggestHole } from '../../src/geo/holeDetection';
+import { greenAtPoint, suggestGreen } from '../../src/geo/greenMatch';
 import RoundStart from '../../src/components/round/RoundStart';
 import HoleMapView from '../../src/components/round/HoleMapView';
 import HoleNavigator from '../../src/components/round/HoleNavigator';
 import YardagePanel from '../../src/components/round/YardagePanel';
 import HazardList from '../../src/components/round/HazardList';
 import PinSetupBar from '../../src/components/round/PinSetupBar';
+import MapGreenBar from '../../src/components/round/MapGreenBar';
 import ScoreEntryCard from '../../src/components/round/ScoreEntryCard';
 import Scorecard from '../../src/components/round/Scorecard';
 import ShotAdviceCard from '../../src/components/round/ShotAdviceCard';
@@ -27,6 +30,7 @@ import { colors, formatVsPar } from '../../src/components/round/theme';
 
 const isPoint = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 const EMPTY_SUMMARY = { green: null, hazards: [] };
+const NO_GREENS = [];
 
 // ── Helpers ──
 
@@ -262,6 +266,7 @@ function ScoreOnlyRound({ session }) {
       contentContainerStyle={s.scrollContent}
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
     >
       <RoundHeader
         courseName={session.courseName}
@@ -294,6 +299,8 @@ function GpsRound({ session, focused }) {
   const { courseId, loopKeys, currentHole, startingHole, holes: scoredRows, setHole } = session;
   const course = useCourseData(courseId);
   const { upsertPin } = course;
+  // While typing, the map folds away so the form above the keyboard has room.
+  const keyboardVisible = useKeyboardVisible();
 
   const models = useMemo(() => buildHoleModels(course.detail, course.pins), [course.detail, course.pins]);
   const playHoles = useMemo(() => holesForRound(models, loopKeys), [models, loopKeys]);
@@ -303,8 +310,17 @@ function GpsRound({ session, focused }) {
   const scored = useMemo(() => new Set(scoredNumbers), [scoredNumbers]);
   const { onSave, confirmFinish } = useScoring(session, order, scoredNumbers);
 
-  const hole = playHoles.find((h) => h.hole_number === currentHole) || null;
-  const holeNumber = hole ? hole.hole_number : currentHole;
+  const playHole = playHoles.find((h) => h.hole_number === currentHole) || null;
+  const holeNumber = playHole ? playHole.hole_number : currentHole;
+  // The course's mapped greens that no hole line points to (greens mapped, holes not).
+  const mapGreens = course.detail?.unassigned_greens || NO_GREENS;
+  // Greens other holes already use, so a guess never reuses one.
+  const takenGreens = useMemo(
+    () => models
+      .filter((h) => isPoint(h.green?.center) && !(playHole && h.loop_key === playHole.loop_key && h.hole_number === playHole.course_hole_number))
+      .map((h) => h.green.center),
+    [models, playHole],
+  );
 
   // The saved current hole isn't on this course's list (e.g. resumed from the server).
   useEffect(() => {
@@ -331,6 +347,20 @@ function GpsRound({ session, focused }) {
   const nearCourse = position ? (courseInfo ? isNearCourse(position, courseInfo) : true) : false;
   const golfer = nearCourse ? position : null;
 
+  // Placing a green is a mode you choose ("Set green"), so taps on the map measure by default.
+  const [pinMode, setPinMode] = useState(false);
+  const [pendingCenter, setPendingCenter] = useState(null);
+
+  // No green for this hole yet: at the course, use the nearest unused mapped green meanwhile.
+  const mapGreen = useMemo(
+    () => (playHole && !isPoint(playHole.green?.center) && !pinMode && golfer ? suggestGreen(golfer, mapGreens, takenGreens) : null),
+    [playHole, pinMode, golfer, mapGreens, takenGreens],
+  );
+  const hole = useMemo(
+    () => (mapGreen ? { ...playHole, green: { center: mapGreen.center, front: null, back: null, polygon: mapGreen.polygon } } : playHole),
+    [playHole, mapGreen],
+  );
+
   const hasGreen = isPoint(hole?.green?.center);
   const summary = useMemo(
     () => (golfer && hole ? distanceSummary(golfer, hole) : EMPTY_SUMMARY),
@@ -348,10 +378,8 @@ function GpsRound({ session, focused }) {
   const shotNumber = golfer && isPoint(hole?.tee) && yardsBetween(golfer, hole.tee) < 30 ? 1 : 2;
 
   // ── Pins ──
-  const [pinMode, setPinMode] = useState(false);
-  const [pinSkipped, setPinSkipped] = useState(false);
-  const [pendingCenter, setPendingCenter] = useState(null);
-  const effectivePinMode = pinMode || (!hasGreen && !pinSkipped && !course.loading);
+  // A tap on (or near) a mapped green sets that green's centre; elsewhere the tapped point.
+  const placeGreen = useCallback((p) => setPendingCenter(greenAtPoint(p, mapGreens)?.center ?? p), [mapGreens]);
 
   // ── Hole suggestion ──
   const detectRef = useRef(createHoleDetectionState());
@@ -360,7 +388,6 @@ function GpsRound({ session, focused }) {
 
   useEffect(() => {
     setPinMode(false);
-    setPinSkipped(false);
     setPendingCenter(null);
     setSuggestion(null);
     dismissedRef.current = new Set();
@@ -368,7 +395,7 @@ function GpsRound({ session, focused }) {
   }, [holeNumber]);
 
   useEffect(() => {
-    if (!golfer || effectivePinMode) return;
+    if (!golfer || pinMode) return;
     const sug = suggestHole(golfer, playHoles, holeNumber, scoredNumbers, detectRef.current);
     if (sug && sug.holeNumber !== holeNumber && !dismissedRef.current.has(sug.holeNumber)) {
       setSuggestion(sug);
@@ -377,13 +404,14 @@ function GpsRound({ session, focused }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [golfer]);
 
-  // Only reachable from PinSetupBar, which shows with a hole and enables Save after a tap.
-  const savePin = useCallback(async ({ par }) => {
+  // Only reachable from PinSetupBar (Save enabled after a tap) or MapGreenBar (with `center`).
+  const savePin = useCallback(async ({ par, center: picked }) => {
+    const center = picked || pendingCenter;
     const args = {
       loopKey: hole.loop_key || '',
       holeNumber: hole.course_hole_number, // holesForRound always sets it
       par,
-      center: pendingCenter,
+      center,
       tee: isPoint(hole.tee) ? hole.tee : null,
     };
     try {
@@ -399,8 +427,8 @@ function GpsRound({ session, focused }) {
         loop_key: args.loopKey,
         hole_number: args.holeNumber,
         par,
-        green_center_lat: pendingCenter[0],
-        green_center_lng: pendingCenter[1],
+        green_center_lat: center[0],
+        green_center_lng: center[1],
         green_front_lat: null,
         green_front_lng: null,
         green_back_lat: null,
@@ -417,7 +445,6 @@ function GpsRound({ session, focused }) {
 
   const cancelPin = useCallback(() => {
     setPinMode(false);
-    setPinSkipped(true);
     setPendingCenter(null);
   }, []);
 
@@ -427,19 +454,22 @@ function GpsRound({ session, focused }) {
   return (
     <View style={s.gpsWrap}>
       <HoleMapView
-        style={s.map}
+        style={[s.map, keyboardVisible && s.mapFolded]}
         hole={hole}
         golfer={golfer}
+        position={position}
         fallbackCenter={fallbackCenter}
-        pinMode={effectivePinMode}
+        mapGreens={mapGreens}
+        pinMode={pinMode}
         pendingCenter={pendingCenter}
-        onPlaceGreen={setPendingCenter}
+        onPlaceGreen={placeGreen}
       />
       <ScrollView
         style={s.scroll}
         contentContainerStyle={s.panelContent}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
         <RoundHeader
           courseName={session.courseName}
@@ -517,7 +547,7 @@ function GpsRound({ session, focused }) {
           }}
         />
 
-        {effectivePinMode && hole && (
+        {pinMode && hole && (
           <PinSetupBar
             holeNumber={holeNumber}
             hasGreen={hasGreen}
@@ -544,7 +574,15 @@ function GpsRound({ session, focused }) {
           />
         )}
 
-        {!effectivePinMode && hole && (
+        {mapGreen && (
+          <MapGreenBar
+            holeNumber={holeNumber}
+            onSave={() => savePin({ par: hole.par, center: mapGreen.center })}
+            onPickAnother={() => setPinMode(true)}
+          />
+        )}
+
+        {!pinMode && !mapGreen && hole && (
           <PinSetupBar
             holeNumber={holeNumber}
             hasGreen={hasGreen}
@@ -593,6 +631,7 @@ const s = StyleSheet.create({
   center: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' },
   gpsWrap: { flex: 1, backgroundColor: colors.bg },
   map: { height: '55%' },
+  mapFolded: { height: 0 },
   scroll: { flex: 1, backgroundColor: colors.bg },
   // Content is capped on iPad; the map stays full width.
   scrollContent: { padding: 16, paddingBottom: 40, width: '100%', maxWidth: 640, alignSelf: 'center' },

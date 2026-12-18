@@ -1,6 +1,6 @@
 # Handoff: GPS rounds
 
-Status as of 2026-12-09. Update this file when the status changes.
+Status as of 2026-12-15. Update this file when the status changes.
 
 ## Done and live
 
@@ -80,11 +80,23 @@ links sign in (PKCE), purchases finished only after the server accepts them, per
 limits (migration 007, 150 requests/day), and no fixed password in the migration script.
 
 Waiting on production steps (each needs the owner's OK first):
-1. Done 2026-12-14: `007_ai_cost_limits.sql` applied and verified. Still to do: redeploy
-   `club-recommendation`, `course-strategy`, `shot-recommendation` (they call
-   `consume_ai_request`), plus `subscription-verify` and `subscription-sync`.
+1. Done 2026-12-14: `007_ai_cost_limits.sql` applied and verified. Done 2026-12-15:
+   redeployed `club-recommendation` (v17), `course-strategy` (v17), `shot-recommendation` (v5),
+   `subscription-verify` (v24) and `subscription-sync` (v16) from `gps-rounds` 2376589, each
+   keeping its JWT setting; each answers OPTIONS 200 and a POST without a login 401.
 2. Done 2026-12-14: no account still has the old fixed password (0 of 17); nothing to reset.
 3. The app changes (PKCE links, purchase finishing, clubs clamp) ship in the next store build.
+
+## Device-test fixes (2026-12-15, merged into `gps-rounds`)
+
+From the owner's dev-build test (entries dated 2026-12-15 in `docs/bug-log.md`):
+- PR #15: the keyboard no longer covers the hole form (map folds away, Done bar, drag down).
+- PR #16: tap anywhere on the map to measure from your location; Set green is now a mode you
+  choose instead of opening by itself.
+- Greens from the map: mapped greens without hole lines are used automatically (nearest
+  unused, confirm with "Use this green") or by tapping an outline; `course-detail` re-checks
+  empty answers after 3 days. `course-detail` deployed 2026-12-15 (v7, JWT on), so the stale
+  empty answers for Pines Crossing and Pebble Beach (2026-12-10) are re-fetched on next open.
 
 ## Next steps
 

@@ -8,7 +8,8 @@ import { getSupabaseAdmin } from '../_shared/supabase.ts';
 import { getCourseProvider, OSM_ATTRIBUTION } from '../_shared/courseProvider.ts';
 import { type CourseHoleRow, rowToCourseHole } from '../_shared/osmGolf.ts';
 
-const TTL_DAYS: Record<string, number> = { ready: 180, partial: 180, none: 30 };
+// 'none' is re-checked soon: a busy public Overpass server can answer with nothing (bug log 2026-12-10).
+const TTL_DAYS: Record<string, number> = { ready: 180, partial: 180, none: 3 };
 const REFRESH_MIN_AGE_MS = 7 * 24 * 3600 * 1000;
 const POLL_INTERVAL_MS = 1500;
 const POLL_MAX_MS = 20_000;

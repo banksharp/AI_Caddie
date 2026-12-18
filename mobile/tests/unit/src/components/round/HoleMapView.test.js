@@ -59,12 +59,12 @@ it('a hole without geometry draws nothing', () => {
 });
 
 it('tapping measures from the golfer to the target and on to the green; close clears it', () => {
-  render(<HoleMapView hole={hole} golfer={at(0, 50)} />);
+  render(<HoleMapView hole={hole} golfer={at(0, 50)} position={at(0, 50)} />);
   fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 200)));
-  expect(screen.getByText("164 to target · 109 to green")).toBeTruthy();
+  expect(screen.getByText('164 yds from you  ·  109 to green')).toBeTruthy();
   expect(screen.getAllByTestId('map-polyline')).toHaveLength(2);
   fireEvent.press(screen.getByLabelText('Clear measurement'));
-  expect(screen.queryByText(/to target/)).toBeNull();
+  expect(screen.queryByText(/from you/)).toBeNull();
 });
 
 it('without a golfer or tee, or without a green, the label shrinks', () => {
@@ -109,4 +109,39 @@ it('no camera (no geometry, no fallback): nothing to re-center', () => {
   render(<HoleMapView hole={{ hole_number: 1 }} />);
   fireEvent.press(screen.getByLabelText('Re-center on hole'));
   expect(camera.animateCamera).not.toHaveBeenCalled();
+});
+
+it('tapping the map also closes the keyboard', () => {
+  const { Keyboard } = require('react-native');
+  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+  render(<HoleMapView hole={hole} golfer={null} />);
+  fireEvent.press(screen.getByTestId('map'), tap(at(0, 200)));
+  expect(dismiss).toHaveBeenCalled();
+  dismiss.mockRestore();
+});
+
+it('measures from your location even away from the course (in miles when far), else from the tee', () => {
+  const { rerender } = render(<HoleMapView hole={hole} golfer={null} position={at(0, -3000)} />);
+  fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 200)));
+  expect(screen.getByText('2.0 mi from you  ·  109 to green')).toBeTruthy();
+  // Away from the course there is no you-to-green line, just the measurement.
+  expect(screen.getAllByTestId('map-polyline')).toHaveLength(2);
+  rerender(<HoleMapView hole={hole} golfer={null} position={at(0, -500)} />);
+  expect(screen.getByText('766 yds from you  ·  109 to green')).toBeTruthy();
+  rerender(<HoleMapView hole={hole} golfer={null} position={null} />);
+  expect(screen.getByText('219 yds from tee  ·  109 to green')).toBeTruthy();
+});
+
+it('a hole without a green still measures', () => {
+  render(<HoleMapView hole={{ ...hole, green: {} }} position={at(0, 0)} />);
+  fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 100)));
+  expect(screen.getByText('109 yds from you')).toBeTruthy();
+});
+
+it("outlines the course's other mapped greens, which are tappable targets for setting a green", () => {
+  const others = [{ id: 'w1', center: at(100, 300), polygon: box(90, 290, 110, 310) }, { id: 'bad', polygon: null }];
+  const { rerender } = render(<HoleMapView hole={hole} mapGreens={others} />);
+  expect(screen.getAllByTestId('map-polygon')).toHaveLength(5); // 3 hazards + green + 1 outline
+  rerender(<HoleMapView hole={hole} />);
+  expect(screen.getAllByTestId('map-polygon')).toHaveLength(4);
 });

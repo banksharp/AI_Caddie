@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Switch, StyleSheet, Alert } from 'react-native';
 import { colors, ui } from './theme';
+import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../KeyboardDoneBar';
 
 const PARS = [3, 4, 5];
 
@@ -67,6 +68,7 @@ function ScoreEntryCard({ holeNumber, defaultPar, existing, onSave }) {
         placeholder="Strokes *"
         placeholderTextColor={colors.placeholder}
         keyboardType="number-pad"
+        inputAccessoryViewID={KEYBOARD_DONE_ID}
         value={strokes}
         onChangeText={setStrokes}
       />
@@ -83,12 +85,14 @@ function ScoreEntryCard({ holeNumber, defaultPar, existing, onSave }) {
         placeholder="Notes (optional)"
         placeholderTextColor={colors.placeholder}
         multiline
+        inputAccessoryViewID={KEYBOARD_DONE_ID}
         value={notes}
         onChangeText={setNotes}
       />
       <TouchableOpacity style={ui.btn} onPress={handleSave} disabled={busy}>
         <Text style={ui.btnText}>{busy ? 'Saving...' : existing ? 'Update Hole' : 'Save Hole'}</Text>
       </TouchableOpacity>
+      <KeyboardDoneBar />
     </View>
   );
 }

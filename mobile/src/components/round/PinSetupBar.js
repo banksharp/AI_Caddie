@@ -6,8 +6,8 @@ import { colors, ui } from './theme';
 const PARS = [3, 4, 5];
 
 /**
- * Setting a green by hand. Shown in pin mode (always when the hole has no green); the map
- * reports the tapped point as `pendingCenter`. Outside pin mode it offers "Edit green".
+ * Setting a green by hand. In pin mode the map reports the tapped point as `pendingCenter`.
+ * Outside pin mode it offers "Set green" / "Edit green".
  * onSave({ par }) saves the pin for the current hole.
  */
 function PinSetupBar({ holeNumber, hasGreen, pinMode, pendingCenter, defaultPar, onStartEdit, onCancel, onSave }) {
@@ -51,11 +51,9 @@ function PinSetupBar({ holeNumber, hasGreen, pinMode, pendingCenter, defaultPar,
         ))}
       </View>
       <View style={s.buttons}>
-        {(hasGreen || onCancel) && (
-          <TouchableOpacity style={[ui.btnSecondary, s.flex]} onPress={onCancel} disabled={saving}>
-            <Text style={ui.btnSecondaryText}>{hasGreen ? 'Cancel' : 'Later'}</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity style={[ui.btnSecondary, s.flex]} onPress={onCancel} disabled={saving}>
+          <Text style={ui.btnSecondaryText}>Cancel</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[ui.btn, s.flex, !pendingCenter && s.disabled]}
           onPress={save}

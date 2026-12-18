@@ -71,13 +71,22 @@ Deno.test('course-detail: claims and fetches; TTL and force are passed to the cl
     claim(true), overpass(json({ elements: [{ type: 'way', id: 77, geometry: ring }] })), replace(), holes(json([]))));
   const r = await post({ course_id: 1 });
   assertEquals([r.status, r.body.status], [200, 'none']);
-  assertEquals(calls.find((c) => c.path.includes('claim_course_fetch'))!.body, { p_course_id: 1, p_ttl: '30 days', p_force: false });
+  assertEquals(calls.find((c) => c.path.includes('claim_course_fetch'))!.body, { p_course_id: 1, p_ttl: '3 days', p_force: false });
   const rep = calls.find((c) => c.path.includes('replace_course_holes'))!.body as any;
   assertEquals([rep.p_status, rep.p_holes, rep.p_error, rep.p_boundary.length], ['none', [], null, 1]);
 
   serve(routes(authRoute, courses(course({ hole_data_status: 'ready', geometry_fetched_at: ago(10) })), claim(false), holes()));
   await post({ course_id: 1, refresh: true });
   assertEquals(calls.find((c) => c.path.includes('claim_course_fetch'))!.body, { p_course_id: 1, p_ttl: '180 days', p_force: true });
+});
+
+Deno.test('course-detail: an empty answer is checked again after 3 days (a busy server can return nothing)', async () => {
+  serve(routes(authRoute, courses(course({ hole_data_status: 'none', geometry_fetched_at: ago(5) })), claim(false), holes(json([]))));
+  await post({ course_id: 1 });
+  assertEquals(calls.find((c) => c.path.includes('claim_course_fetch'))!.body, { p_course_id: 1, p_ttl: '3 days', p_force: false });
+  serve(routes(authRoute, courses(course({ hole_data_status: 'none', geometry_fetched_at: ago(2) })), holes(json([]))));
+  await post({ course_id: 1 });
+  assertEquals(calls.some((c) => c.path.includes('claim_course_fetch')), false);
 });
 
 Deno.test('course-detail: claim error -> 500; claim refused during an error cooldown -> 503', async () => {

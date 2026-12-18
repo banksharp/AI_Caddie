@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { pointInPolygon } from './geo/distance';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -174,6 +175,11 @@ export function buildHoleModels(detail, pins) {
     });
   }
 
+  // A pin keeps an outline only when it sits on it: the hole's own green, or one of the
+  // course's mapped greens not tied to a hole (so front/back come from the real shape).
+  const outlines = (detail?.unassigned_greens || []).map((g) => g.polygon);
+  const outlineAt = (center, own) => [own, ...outlines].find((poly) => pointInPolygon(center, poly)) || null;
+
   for (const p of pins || []) {
     const loopKey = p.loop_key || '';
     const key = holeKey(loopKey, p.hole_number);
@@ -190,6 +196,7 @@ export function buildHoleModels(detail, pins) {
         center,
         front: point(p.green_front_lat, p.green_front_lng),
         back: point(p.green_back_lat, p.green_back_lng),
+        polygon: outlineAt(center, base.green.polygon),
       },
       source: 'user',
     };
