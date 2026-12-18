@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-18: Ask Club Sense ignored the spot tapped on the map
+- **What happened:** on device (Test location at Pebble Beach), tapping a spot on the map showed its yardage, but "Ask Club Sense" still advised for the distance to the green centre. Reported by the owner.
+- **Cause:** the measured target lived only inside `HoleMapView`; the round screen passed `ShotAdviceCard` the green distances alone, and the request had no way to say "to this spot".
+- **Fix:** `HoleMapView` reports the target (`onTargetChange`); the round screen measures it from the golfer (or the tee before a GPS fix) and passes `targetYds`; the card says "to your target" / "to the green", sends the target distance as `distance_to_pin_yds` with `aim_point: 'map_target'` and `distance_to_green_yds`, and asks again when the target changes. `shot-recommendation` words the prompt for a tapped spot (needs a redeploy; until then the old server still gets the right yardage).
+- **Test:** `tests/unit/src/components/round/ShotAdviceCard.test.js` ("a target tapped on the map"), `tests/unit/app/(tabs)/round.test.js` ("a target tapped on the map is what Ask Club Sense advises for", "no GPS fix: …"), `HoleMapView.test.js` ("reports the tapped target …"), `supabase/functions/tests/shot-recommendation/prompt_test.ts` ("a tapped target is the shot …"). Removed the target from the payload and confirmed tests fail.
+- **Lesson:** when the UI shows a number the user chose, check every feature that should use it gets that number, not the default.
+
 ## 2026-12-18: A scripted edit silently changed nothing
 - **What happened:** while adding Test location, a Python find-and-replace meant to add the test-location check to `getOneShotLocation.js` matched no text (the comment had been retyped from memory), so the file was left unchanged without any error. Mistake made by Claude.
 - **Cause:** `str.replace` does nothing when the text isn't found.
