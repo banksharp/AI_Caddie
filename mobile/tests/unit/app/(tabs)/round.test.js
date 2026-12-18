@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import RoundScreen from '../../../../app/(tabs)/round';
 import { toLocal } from '../../../../src/geo/distance';
 import { loadCourseCache, saveCourseCache } from '../../../../src/round/roundStore';
+import { getTestPoint, setTestLocation } from '../../../../src/location/testLocation';
 
 jest.mock('../../../../src/round/useRoundSession', () => ({ useRoundSession: jest.fn() }));
 jest.mock('../../../../src/location/useGolferLocation', () => ({ useGolferLocation: jest.fn() }));
@@ -272,6 +273,32 @@ describe('GPS round: yardage and advice', () => {
   it('only watches GPS while the tab is focused', async () => {
     await mount();
     expect(useGolferLocation).toHaveBeenLastCalledWith({ enabled: true });
+  });
+});
+
+describe('GPS round: Test location (development builds)', () => {
+  beforeAll(() => getTestPoint()); // load the saved setting before any screen mounts
+  beforeEach(() => startWith({ courseId: 7, courseName: 'Torrey' }));
+  afterEach(() => act(() => setTestLocation({ enabled: false, point: null })));
+
+  it('off: no test bar, and a long press does nothing', async () => {
+    await mount();
+    expect(screen.queryByText('Test location is on')).toBeNull();
+    expect(screen.getByTestId('map').props.onLongPress).toBeUndefined();
+  });
+
+  it('on: jump to the tee, fairway or green of this hole, or long-press the map', async () => {
+    await setTestLocation({ enabled: true });
+    await mount();
+    expect(screen.getByText('Test location is on')).toBeTruthy();
+    await press('Tee');
+    expect(await getTestPoint()).toEqual(at(0, 0));
+    await press('Green');
+    expect(await getTestPoint()).toEqual(at(0, 300));
+    await act(async () => fireEvent(screen.getByTestId('map'), 'longPress', {
+      nativeEvent: { coordinate: { latitude: at(5, 120)[0], longitude: at(5, 120)[1] } },
+    }));
+    expect(await getTestPoint()).toEqual(at(5, 120));
   });
 });
 

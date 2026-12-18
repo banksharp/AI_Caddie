@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import ProfileScreen from '../../../../app/(tabs)/profile';
 import { router } from '../../../helpers/routerMock';
 import { setTournamentMode } from '../../../../src/settings';
+import { getTestPoint, setTestLocation } from '../../../../src/location/testLocation';
 
 jest.mock('../../../../src/api', () => ({
   getProfile: jest.fn(), syncSubscription: jest.fn(), changePassword: jest.fn(), deleteAccount: jest.fn(),
@@ -147,6 +148,31 @@ it('tournament mode switch', async () => {
   await mount();
   await act(async () => fireEvent(screen.getByLabelText('Tournament mode'), 'valueChange', true));
   expect(screen.getByLabelText('Tournament mode').props.value).toBe(true);
+});
+
+describe('Test location switch', () => {
+  const realDev = global.__DEV__;
+  beforeAll(() => getTestPoint()); // load the saved setting before any screen mounts
+  afterEach(async () => {
+    global.__DEV__ = realDev;
+    await act(() => setTestLocation({ enabled: false, point: null }));
+  });
+
+  it('development build: turns Test location on', async () => {
+    await mount();
+    expect(screen.getByText(/pretend to be on a course/)).toBeTruthy();
+    await act(async () => fireEvent(screen.getByLabelText('Test location'), 'valueChange', true));
+    expect(screen.getByLabelText('Test location').props.value).toBe(true);
+    await act(() => setTestLocation({ point: [1, 2] }));
+    expect(await getTestPoint()).toEqual([1, 2]);
+  });
+
+  it('App Store build: not shown', async () => {
+    global.__DEV__ = false;
+    await mount();
+    expect(screen.queryByLabelText('Test location')).toBeNull();
+    expect(screen.getByLabelText('Tournament mode')).toBeTruthy();
+  });
 });
 
 describe('change password', () => {
