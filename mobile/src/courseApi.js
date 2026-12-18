@@ -186,7 +186,12 @@ export function buildHoleModels(detail, pins) {
     const base = byKey.get(key) || emptyHole(loopKey, p.hole_number);
     const center = point(p.green_center_lat, p.green_center_lng);
     if (!center) continue;
-    const tee = point(p.tee_lat, p.tee_lng) || base.tee;
+    // Set green saves the hole's tee with the pin, so a pin without one was set while the map
+    // had no tee for this hole: a stand-in from before the course map. Once the map has the
+    // hole (tee and green), the map wins.
+    const pinTee = point(p.tee_lat, p.tee_lng);
+    if (!pinTee && base.tee && base.green.center) continue;
+    const tee = pinTee || base.tee;
     const merged = {
       ...base,
       par: p.par ?? base.par,

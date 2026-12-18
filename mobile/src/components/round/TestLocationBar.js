@@ -22,6 +22,13 @@ function TestLocationBar({ hole, onGo }) {
     <View style={[ui.card, s.card]}>
       <Text style={s.title}>Test location is on</Text>
       <Text style={s.hint}>Long-press the map to stand anywhere, or jump to:</Text>
+      {!tee && (
+        <Text style={s.missing}>
+          {green
+            ? 'No tee on the course map for this hole, so only Green is available.'
+            : "This hole isn't on the course map yet. Long-press the map where you want to stand."}
+        </Text>
+      )}
       <View style={s.buttons}>
         {spots.map(([label, point]) => (
           <TouchableOpacity
@@ -45,6 +52,7 @@ const s = StyleSheet.create({
   card: { borderWidth: 2, borderColor: colors.warn, borderStyle: 'dashed' },
   title: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 4 },
   hint: { fontSize: 13, color: colors.muted, marginBottom: 12 },
+  missing: { fontSize: 13, color: colors.text, marginBottom: 12, fontStyle: 'italic' },
   buttons: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
   off: { opacity: 0.4 },

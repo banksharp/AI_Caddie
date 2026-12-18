@@ -474,6 +474,7 @@ function GpsRound({ session, focused }) {
         onPlaceGreen={placeGreen}
         onTargetChange={setMeasureTarget}
         onLongPress={testLoc.active ? testLoc.setPoint : undefined}
+        testSpot={testLoc.active ? position : null}
       />
       <ScrollView
         style={s.scroll}

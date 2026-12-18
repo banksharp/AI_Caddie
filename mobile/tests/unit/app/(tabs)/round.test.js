@@ -6,6 +6,7 @@ import RoundScreen from '../../../../app/(tabs)/round';
 import { toLocal } from '../../../../src/geo/distance';
 import { loadCourseCache, saveCourseCache } from '../../../../src/round/roundStore';
 import { getTestPoint, setTestLocation } from '../../../../src/location/testLocation';
+import { PEBBLE_COURSE, PEBBLE_HOLES } from '../../../fixtures/pebbleBeach';
 
 jest.mock('../../../../src/round/useRoundSession', () => ({ useRoundSession: jest.fn() }));
 jest.mock('../../../../src/location/useGolferLocation', () => ({ useGolferLocation: jest.fn() }));
@@ -317,6 +318,35 @@ describe('GPS round: Test location (development builds)', () => {
       nativeEvent: { coordinate: { latitude: at(5, 120)[0], longitude: at(5, 120)[1] } },
     }));
     expect(await getTestPoint()).toEqual(at(5, 120));
+  });
+
+  it('shows where you are pretending to stand on the map', async () => {
+    await setTestLocation({ enabled: true, point: at(0, 100) });
+    gps({ position: at(0, 100), accuracyM: 3, ageMs: 0 });
+    await mount();
+    const you = screen.getAllByTestId('map-marker').find((m) => m.props.title === 'You (test location)');
+    expect(you.props.coordinate).toEqual({ latitude: at(0, 100)[0], longitude: at(0, 100)[1] });
+  });
+
+  it("Pebble Beach with a green set by hand before the map existed: hole 1 is hole 1, and Tee/Fairway/Green go there", async () => {
+    // Device test 2026-12-18: hole 1's hand-set green (from 2026-12-15, no map yet) sat on hole 10.
+    startWith({ courseId: 42, courseName: 'Pebble Beach' });
+    courseApi.getCourseDetail.mockResolvedValue({ course: PEBBLE_COURSE, status: 'ready', holes: PEBBLE_HOLES, unassigned_greens: [] });
+    const g10 = PEBBLE_HOLES[9].green.center;
+    courseApi.getUserPins.mockResolvedValue([{ course_id: 42, loop_key: '', hole_number: 1, par: 4, green_center_lat: g10[0], green_center_lng: g10[1], tee_lat: null, tee_lng: null }]);
+    await setTestLocation({ enabled: true });
+    await mount();
+    expect(screen.getByText('Hole 1 · Par 4 · 382 yds')).toBeTruthy();
+    const [tee, green] = [PEBBLE_HOLES[0].tee, PEBBLE_HOLES[0].green.center];
+    await press('Tee');
+    expect(await getTestPoint()).toEqual(tee);
+    await press('Fairway');
+    const mid = await getTestPoint();
+    expect(mid[0]).toBeCloseTo((tee[0] + green[0]) / 2, 9);
+    expect(mid[1]).toBeCloseTo((tee[1] + green[1]) / 2, 9);
+    await press('Green');
+    expect(await getTestPoint()).toEqual(green);
+    expect(screen.queryByText(/course map/)).toBeNull(); // every button available
   });
 });
 

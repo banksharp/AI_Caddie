@@ -136,7 +136,7 @@ const MeasureOverlays = memo(function MeasureOverlays({ base, origin, green, tar
  * Tapping the map measures (you, or the tee without a location -> point -> green); in pin
  * mode a tap places the green center instead.
  */
-function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, onLongPress, onTargetChange, style }) {
+function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, onLongPress, onTargetChange, testSpot, style }) {
   const mapRef = useRef(null);
   const [target, setTarget] = useState(null);
   const holeKey = hole ? `${hole.loop_key || ''}|${hole.hole_number}` : 'none';
@@ -223,6 +223,10 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
         <HoleOverlays hole={hole} />
         {!pinMode && <MeasureOverlays base={golfer || tee} origin={origin} green={green} target={target} />}
         {pinMode && pendingCenter && <Marker coordinate={ll(pendingCenter)} pinColor="green" tracksViewChanges={false} />}
+        {/* Test location (development builds): the native blue dot is the phone's real GPS. */}
+        {isPoint(testSpot) && (
+          <Marker coordinate={ll(testSpot)} pinColor="blue" title="You (test location)" tracksViewChanges={false} />
+        )}
       </MapView>
 
       {pinMode && (

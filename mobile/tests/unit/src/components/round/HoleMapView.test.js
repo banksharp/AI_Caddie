@@ -174,3 +174,16 @@ describe('long press (Test location)', () => {
     expect(screen.getByTestId('map').props.onLongPress).toBeUndefined();
   });
 });
+
+describe('Test location spot', () => {
+  it('draws the pretend position, which the native blue dot (real GPS) does not show', () => {
+    render(<HoleMapView hole={hole} testSpot={at(0, 100)} />);
+    const you = screen.getAllByTestId('map-marker').find((m) => m.props.title === 'You (test location)');
+    expect(you.props.coordinate).toEqual({ latitude: at(0, 100)[0], longitude: at(0, 100)[1] });
+  });
+
+  it('nothing extra without one', () => {
+    render(<HoleMapView hole={hole} />);
+    expect(screen.getAllByTestId('map-marker').some((m) => m.props.title === 'You (test location)')).toBe(false);
+  });
+});
