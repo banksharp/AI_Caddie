@@ -39,6 +39,38 @@ Deno.test('overpass: 400 fails immediately', async () => {
   assertEquals(calls.length, 1);
 });
 
+Deno.test('overpass: a server that refuses us (403/406) is skipped for the mirrors, not retried or fatal', async () => {
+  // Production 2026-12-18: overpass-api.de answered Supabase with 406 and the mirrors were never tried.
+  const calls: Call[] = [];
+  const els = await overpassQuery('q', {
+    ...opts,
+    fetch: fakeFetch([
+      () => new Response('<h1>406 Not Acceptable</h1>', { status: 406 }),
+      json({ elements: [{ type: 'way', id: 3 }] }),
+    ], calls),
+  });
+  assertEquals(els.map((e) => e.id), [3]);
+  assertEquals(calls.map((c) => c.url), ['https://a.test/i', 'https://b.test/i']);
+});
+
+Deno.test('overpass: when every server refuses, the error names the last one', async () => {
+  const calls: Call[] = [];
+  const err = await assertRejects(
+    () => overpassQuery('q', {
+      ...opts,
+      fetch: fakeFetch([
+        () => new Response('no', { status: 406 }),
+        () => new Response('no', { status: 403 }),
+        () => new Response('no', { status: 406 }),
+      ], calls),
+    }),
+    OverpassError,
+    'Overpass HTTP 406 from c.test',
+  );
+  assertEquals(err.retryable, true);
+  assertEquals(calls.map((c) => c.url), ['https://a.test/i', 'https://b.test/i', 'https://c.test/i']);
+});
+
 Deno.test('overpass: gives up after 4 attempts', async () => {
   const calls: Call[] = [];
   await assertRejects(

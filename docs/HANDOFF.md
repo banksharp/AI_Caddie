@@ -106,6 +106,11 @@ on, the round's GPS and "Courses near me" use a chosen spot: long-press the map,
 Tee / Fairway / Green buttons in the round. Code: `mobile/src/location/testLocation.js`,
 `mobile/src/components/round/TestLocationBar.js`.
 
+## Production, 2026-12-18
+
+- `shot-recommendation` redeployed (v7, JWT on) with the tapped-target wording (PR #21); OPTIONS 200, POST without a login 401.
+- Pebble Beach (course id 1) was still `none` with 0 holes: Overpass answered Supabase with 406 and the mirrors were never tried (bug log 2026-12-18). Fix in branch `overpass-406`; needs `course-detail` and `course-search` redeployed. The course re-fetches on the next open after that.
+
 ## Next steps
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.
