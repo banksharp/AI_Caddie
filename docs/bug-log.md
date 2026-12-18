@@ -3,6 +3,13 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-18: Pebble Beach hole 1 pointed at hole 10's green; Tee and Fairway did nothing
+- **What happened:** device test with Test location at Pebble Beach: on hole 1 the app put the golfer on hole 10, only "Green" worked in the Test location bar on hole 1, and on the other holes no button went anywhere.
+- **Cause:** checked against real data first: the server parser gives 18 correct holes for Pebble Beach (OSM relation 3741806, run locally 2026-12-18; every hole has a tee and a green, hole 1 by the clubhouse). Two app causes: (1) on 2026-12-15 the course had no map data (the stale empty answer), so greens were set by hand, and a hand-set pin always replaced the mapped green, so hole 1 kept the hole-10 green that was tapped for it; (2) the map's blue dot is the phone's real GPS, so a Test location jump was not drawn anywhere: going to the tee looked like nothing happened. Holes with no tee (or no map data at all) silently disabled the buttons. Not verified: what production holds for Pebble Beach now (needs a signed-in read). If the bar still shows "isn't on the course map" there, the server still has no hole data for it (see below).
+- **Fix:** `buildHoleModels` ignores a pin without a tee on a hole the map has a tee and green for (Set green saves the hole's tee with every pin, so a tee-less pin is a stand-in from before the map); the map draws "You (test location)"; the bar says why a spot is missing.
+- **Test:** `tests/unit/src/courseApi.test.js` ("a green set by hand before the course map arrived …"), `tests/unit/app/(tabs)/round.test.js` ("Pebble Beach with a green set by hand …", "shows where you are pretending to stand"), `tests/unit/src/components/round/TestLocationBar.test.js` ("says why a spot is missing"), fixture `tests/fixtures/pebbleBeach.js` (real parser output). Removed the guard: 2 tests fail; removed the map spot: 1 fails.
+- **Lesson:** data a user enters as a stand-in for missing data must give way when the real data arrives. A pretend location must be drawn by the app itself, not left to the native location dot.
+
 ## 2026-12-18: A scripted edit silently changed nothing
 - **What happened:** while adding Test location, a Python find-and-replace meant to add the test-location check to `getOneShotLocation.js` matched no text (the comment had been retyped from memory), so the file was left unchanged without any error. Mistake made by Claude.
 - **Cause:** `str.replace` does nothing when the text isn't found.

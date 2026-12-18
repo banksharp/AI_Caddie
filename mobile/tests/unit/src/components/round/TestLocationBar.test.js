@@ -32,3 +32,12 @@ it('only offers the spots this hole has', () => {
   fireEvent.press(screen.getByLabelText('Go to tee'));
   expect(onGo).not.toHaveBeenCalled();
 });
+
+it('says why a spot is missing: no tee on the map, or the hole is not on the map at all', () => {
+  const { rerender } = render(<TestLocationBar hole={{ tee: null, green: { center: [36, -121] } }} onGo={jest.fn()} />);
+  expect(screen.getByText(/No tee on the course map for this hole/)).toBeTruthy();
+  rerender(<TestLocationBar hole={{ tee: null, green: { center: null } }} onGo={jest.fn()} />);
+  expect(screen.getByText(/This hole isn't on the course map/)).toBeTruthy();
+  rerender(<TestLocationBar hole={{ tee: [36, -121], green: { center: [36.001, -121] } }} onGo={jest.fn()} />);
+  expect(screen.queryByText(/course map/)).toBeNull();
+});

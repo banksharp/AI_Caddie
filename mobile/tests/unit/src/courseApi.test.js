@@ -2,6 +2,7 @@ import {
   searchCourses, getCourseDetail, getUserPins, saveUserPin, buildHoleModels, loopKeysOf, holesForRound, holeKey,
 } from '../../../src/courseApi';
 import { supabase, onQuery, queries, functionsError } from '../../helpers/supabaseMock';
+import { PEBBLE_COURSE, PEBBLE_HOLES } from '../../fixtures/pebbleBeach';
 
 const invoke = supabase.functions;
 
@@ -137,7 +138,8 @@ describe('buildHoleModels', () => {
   it('pins override green, tee and par; compute a length; pin-only holes are added; bad pins skipped', () => {
     const detail = { course: { hole_count: 2 }, holes: [osmHole(1, { tee: [0, 0], length_yds: 380 })] };
     const pins = [
-      { hole_number: 1, par: 5, green_center_lat: 2, green_center_lng: 2, green_front_lat: 1.9, green_front_lng: 2, green_back_lat: null, green_back_lng: null },
+      // A correction made while the map had this hole: Set green saves the hole's tee with it.
+      { hole_number: 1, par: 5, green_center_lat: 2, green_center_lng: 2, green_front_lat: 1.9, green_front_lng: 2, green_back_lat: null, green_back_lng: null, tee_lat: 0, tee_lng: 0 },
       { hole_number: 2, loop_key: null, par: null, green_center_lat: 0.001, green_center_lng: 0, tee_lat: 0, tee_lng: 0 },
       { hole_number: 3, green_center_lat: null, green_center_lng: 1 },
     ];
@@ -164,6 +166,20 @@ describe('buildHoleModels', () => {
     expect(h3.green.polygon).toEqual(sq(5, 5));
     const [moved] = buildHoleModels({ holes: [osmHole(1, { green: { center: [5, 5], polygon: sq(5, 5) } })] }, [{ hole_number: 1, green_center_lat: 9, green_center_lng: 9 }]);
     expect(moved.green.polygon).toBeNull();
+  });
+
+  it('a green set by hand before the course map arrived (no tee) does not replace the mapped hole (Pebble Beach, 2026-12-18)', () => {
+    // On 2026-12-15 Pebble Beach had no map data, so greens were tapped by hand; hole 1's landed on
+    // hole 10's green. Once the map arrived, hole 1 still pointed there.
+    const hole10Green = PEBBLE_HOLES[9].green.center;
+    const standIn = { hole_number: 1, par: 4, green_center_lat: hole10Green[0], green_center_lng: hole10Green[1], tee_lat: null, tee_lng: null };
+    const [h1] = buildHoleModels({ course: PEBBLE_COURSE, holes: PEBBLE_HOLES }, [standIn]);
+    expect([h1.source, h1.tee, h1.green.center, h1.length_yds]).toEqual(['osm', PEBBLE_HOLES[0].tee, PEBBLE_HOLES[0].green.center, 382]);
+    // Holes the map has no tee or green for still take the hand-set green.
+    const noTee = { ...PEBBLE_HOLES[0], tee: null };
+    expect(buildHoleModels({ holes: [noTee] }, [standIn])[0].green.center).toEqual(hole10Green);
+    const noGreen = { ...PEBBLE_HOLES[0], green: { center: null } };
+    expect(buildHoleModels({ holes: [noGreen] }, [standIn])[0].green.center).toEqual(hole10Green);
   });
 
   it('a pin without a tee on a hole without a tee keeps length unknown', () => {
