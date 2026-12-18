@@ -67,6 +67,19 @@ it('tapping measures from the golfer to the target and on to the green; close cl
   expect(screen.queryByText(/from you/)).toBeNull();
 });
 
+it('reports the tapped target (for Ask Club Sense), and null when cleared or on a new hole', () => {
+  const onTargetChange = jest.fn();
+  const { rerender } = render(<HoleMapView hole={hole} onTargetChange={onTargetChange} />);
+  expect(onTargetChange).toHaveBeenLastCalledWith(null);
+  fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 200)));
+  expect(onTargetChange).toHaveBeenLastCalledWith(at(0, 200));
+  fireEvent.press(screen.getByLabelText('Clear measurement'));
+  expect(onTargetChange).toHaveBeenLastCalledWith(null);
+  fireEvent(screen.getByTestId('map'), 'press', tap(at(0, 100)));
+  rerender(<HoleMapView hole={{ ...hole, hole_number: 5 }} onTargetChange={onTargetChange} />);
+  expect(onTargetChange).toHaveBeenLastCalledWith(null);
+});
+
 it('without a golfer or tee, or without a green, the label shrinks', () => {
   const noTee = { ...hole, tee: null, green: {} };
   render(<HoleMapView hole={noTee} golfer={null} />);
@@ -144,4 +157,33 @@ it("outlines the course's other mapped greens, which are tappable targets for se
   expect(screen.getAllByTestId('map-polygon')).toHaveLength(5); // 3 hazards + green + 1 outline
   rerender(<HoleMapView hole={hole} />);
   expect(screen.getAllByTestId('map-polygon')).toHaveLength(4);
+});
+
+describe('long press (Test location)', () => {
+  it('passes the pressed spot to onLongPress', () => {
+    const onLongPress = jest.fn();
+    render(<HoleMapView hole={hole} onLongPress={onLongPress} />);
+    fireEvent(screen.getByTestId('map'), 'longPress', tap(at(5, 100)));
+    expect(onLongPress).toHaveBeenCalledWith(at(5, 100));
+    fireEvent(screen.getByTestId('map'), 'longPress', { nativeEvent: {} });
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing without a handler', () => {
+    render(<HoleMapView hole={hole} />);
+    expect(screen.getByTestId('map').props.onLongPress).toBeUndefined();
+  });
+});
+
+describe('Test location spot', () => {
+  it('draws the pretend position, which the native blue dot (real GPS) does not show', () => {
+    render(<HoleMapView hole={hole} testSpot={at(0, 100)} />);
+    const you = screen.getAllByTestId('map-marker').find((m) => m.props.title === 'You (test location)');
+    expect(you.props.coordinate).toEqual({ latitude: at(0, 100)[0], longitude: at(0, 100)[1] });
+  });
+
+  it('nothing extra without one', () => {
+    render(<HoleMapView hole={hole} />);
+    expect(screen.getAllByTestId('map-marker').some((m) => m.props.title === 'You (test location)')).toBe(false);
+  });
 });

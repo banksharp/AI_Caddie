@@ -42,7 +42,7 @@ function yds(v, min, max) {
   return n >= min && n <= max ? n : null;
 }
 
-function buildPayload({ distances, hole, hazards, gpsAccuracyYds, source, shotNumber, lie, wind, windMph, elevation }) {
+function buildPayload({ distances, targetYds, hole, hazards, gpsAccuracyYds, source, shotNumber, lie, wind, windMph, elevation }) {
   const hz = (Array.isArray(hazards) ? hazards : [])
     .filter((h) => h && HAZARD_KINDS.includes(h.kind))
     // In-play first, then nearest; the server accepts at most 8.
@@ -61,10 +61,19 @@ function buildPayload({ distances, hole, hazards, gpsAccuracyYds, source, shotNu
   const back = yds(distances?.back, 1, 750);
   const src = source === 'user' ? 'user_pin' : source;
 
+  // A tapped target replaces the green: its distance is the shot, and the green's front/back no
+  // longer apply. `aim_point` tells the server (servers without it still get the right yardage).
+  const green = yds(distances?.center, 1, 750);
+  const toTarget = targetYds != null
+    ? { distance_to_pin_yds: yds(targetYds, 1, 700), aim_point: 'map_target', ...(green !== null ? { distance_to_green_yds: green } : {}) }
+    : null;
+
   return {
-    distance_to_pin_yds: yds(distances?.center, 1, 700),
-    ...(front !== null ? { distance_to_front_yds: front } : {}),
-    ...(back !== null ? { distance_to_back_yds: back } : {}),
+    ...(toTarget || {
+      distance_to_pin_yds: yds(distances?.center, 1, 700),
+      ...(front !== null ? { distance_to_front_yds: front } : {}),
+      ...(back !== null ? { distance_to_back_yds: back } : {}),
+    }),
     hole: {
       number: yds(hole?.number, 1, 36),
       par: yds(hole?.par, 3, 6),
@@ -102,15 +111,15 @@ function Bullets({ items }) {
   return (items || []).map((t, i) => <Text key={i} style={s.bullet}>• {t}</Text>);
 }
 
-function AdviceResult({ result }) {
+function AdviceResult({ result, aimAt }) {
   if (!result?.data) {
     return <Text style={s.resultText}>{result?.advice || 'No advice returned. Please try again.'}</Text>;
   }
   const d = result.data;
   const risk = RISK_STYLE[d.risk?.level] || RISK_STYLE.medium;
   const aim = d.target?.aimSide && d.target.aimSide !== 'center' && d.target.aimOffsetYds
-    ? `Aim ${Math.abs(d.target.aimOffsetYds)} yds ${d.target.aimSide} of the pin`
-    : 'Aim at the pin';
+    ? `Aim ${Math.abs(d.target.aimOffsetYds)} yds ${d.target.aimSide} of ${aimAt}`
+    : `Aim at ${aimAt}`;
   const adjusted = d.playsLikeYds !== d.carryNeededYds || (d.playsLikeNotes || []).length > 0;
 
   return (
@@ -177,10 +186,11 @@ function AdviceResult({ result }) {
 /**
  * Props: { distances: { center, front, back } (yards or null), hole: { number, par, length_yds },
  * hazards: [{ kind, side, reachYds, carryYds, lateralYds, inPlay }], gpsAccuracyYds,
- * gpsQuality: 'good'|'fair'|'poor', source: 'osm'|'user_pin'|'manual', shotNumber }
+ * gpsQuality: 'good'|'fair'|'poor', source: 'osm'|'user_pin'|'manual', shotNumber,
+ * targetYds: yards to a spot tapped on the map, or null to advise for the green }
  */
 export default function ShotAdviceCard({
-  distances, hole, hazards, gpsAccuracyYds, gpsQuality, source, shotNumber,
+  distances, targetYds = null, hole, hazards, gpsAccuracyYds, gpsQuality, source, shotNumber,
 }) {
   const router = useRouter();
   const [tournamentMode] = useTournamentMode();
@@ -265,15 +275,18 @@ export default function ShotAdviceCard({
     );
   }
 
-  const center = typeof distances?.center === 'number' && Number.isFinite(distances.center)
-    ? Math.round(distances.center) : null;
+  const toTarget = targetYds !== null;
+  const raw = toTarget ? targetYds : distances?.center;
+  const center = typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : null;
+  const towards = toTarget ? 'to your target' : 'to the green';
   const offline = offlineUntil > Date.now();
   let disabledReason = null;
   if (center === null) disabledReason = 'Waiting for a GPS distance to the green.';
-  else if (center > 700) disabledReason = 'Too far from the green for club advice.';
-  else if (center < 1) disabledReason = "You're on the green.";
+  else if (center > 700) disabledReason = toTarget ? 'Your target is too far for club advice.' : 'Too far from the green for club advice.';
+  else if (center < 1) disabledReason = toTarget ? 'Your target is where you are standing.' : "You're on the green.";
   else if (offline) disabledReason = 'No connection. Try again in a moment.';
-  const distanceChanged = !!result && askedAt !== null && center !== null && Math.abs(center - askedAt) > CHANGED_YDS;
+  const distanceChanged = !!result && askedAt !== null && center !== null
+    && (askedAt.towards !== towards || Math.abs(center - askedAt.yds) > CHANGED_YDS);
 
   // The button is disabled while loading or when disabledReason is set.
   async function ask() {
@@ -282,12 +295,12 @@ export default function ShotAdviceCard({
     setError(null);
     try {
       const payload = buildPayload({
-        distances, hole, hazards, gpsAccuracyYds, source, shotNumber, lie, wind, windMph, elevation,
+        distances, targetYds, hole, hazards, gpsAccuracyYds, source, shotNumber, lie, wind, windMph, elevation,
       });
       const data = await getShotRecommendation(payload);
       if (id !== requestRef.current) return;
       setResult(data);
-      setAskedAt(center);
+      setAskedAt({ yds: center, towards });
     } catch (err) {
       if (id !== requestRef.current) return;
       if (err.code === 'subscription_required') {
@@ -340,7 +353,7 @@ export default function ShotAdviceCard({
       >
         {loading
           ? <ActivityIndicator color="#fff" accessibilityLabel="Asking Club Sense" />
-          : <Text style={s.btnText}>{center !== null && !disabledReason ? `Ask Club Sense · ${center} yds` : 'Ask Club Sense'}</Text>}
+          : <Text style={s.btnText}>{center !== null && !disabledReason ? `Ask Club Sense · ${center} yds ${towards}` : 'Ask Club Sense'}</Text>}
       </TouchableOpacity>
       {!!disabledReason && <Text style={s.hint}>{disabledReason}</Text>}
 
@@ -363,8 +376,8 @@ export default function ShotAdviceCard({
               <Text style={s.warnText}>Distance changed — ask again</Text>
             </View>
           )}
-          <Text style={s.resultTitle}>Club Sense says ({askedAt} yds):</Text>
-          <AdviceResult result={result} />
+          <Text style={s.resultTitle}>Club Sense says ({askedAt.yds} yds {askedAt.towards}):</Text>
+          <AdviceResult result={result} aimAt={askedAt.towards === 'to your target' ? 'your target' : 'the pin'} />
         </View>
       )}
 

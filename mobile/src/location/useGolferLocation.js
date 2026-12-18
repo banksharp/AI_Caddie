@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 import * as Location from 'expo-location';
+import { useTestLocation } from './testLocation';
 
 const MAX_ACCURACY_M = 50;
+const TEST_ACCURACY_M = 3;
 const UPDATE_INTERVAL_MS = 1000;
 
 function normalizeStatus(s) {
@@ -94,7 +96,9 @@ export function useGolferLocation({ enabled = false } = {}) {
     }
   }, []);
 
-  const watching = enabled && status === 'granted' && appActive;
+  // Test location (development builds): the chosen spot stands in for GPS.
+  const test = useTestLocation();
+  const watching = enabled && !test.active && status === 'granted' && appActive;
 
   useEffect(() => {
     if (!watching) return undefined;
@@ -156,6 +160,18 @@ export function useGolferLocation({ enabled = false } = {}) {
   }, []);
 
   const openSettings = useCallback(() => Linking.openSettings(), []);
+
+  if (test.active) {
+    const p = test.point;
+    return {
+      status: 'granted',
+      position: p,
+      accuracyM: p ? TEST_ACCURACY_M : null,
+      ageMs: p ? 0 : null,
+      requestPermission,
+      openSettings,
+    };
+  }
 
   return {
     status,

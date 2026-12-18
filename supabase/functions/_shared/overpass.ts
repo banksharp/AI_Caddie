@@ -70,12 +70,19 @@ export async function overpassQuery(ql: string, opts: OverpassOptions = {}): Pro
   const started = Date.now();
   let lastError: OverpassError = new OverpassError('Overpass unavailable', null, true);
 
+  // Servers that refused us (403/406...: e.g. overpass-api.de answering Supabase's IPs with 406).
+  // Retrying them is pointless, but the other servers may well answer.
+  const refused = new Set<string>();
+  let slot = 0;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const remaining = budgetMs - (Date.now() - started);
     if (remaining <= 0) break;
     // The first endpoint gets two tries before the mirrors: its 429/504s are usually brief, while
     // a mirror that is down hangs until the timeout and can use up the rest of the budget.
-    const endpoint = endpoints[Math.max(0, attempt - 1) % endpoints.length];
+    const pick = (k: number) => endpoints[Math.max(0, k - 1) % endpoints.length];
+    while (refused.has(pick(slot)) && refused.size < endpoints.length) slot++;
+    if (refused.size >= endpoints.length) break;
+    const endpoint = pick(slot++);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, remaining));
     try {
@@ -105,9 +112,13 @@ export async function overpassQuery(ql: string, opts: OverpassOptions = {}): Pro
         const text = (await res.text().catch(() => '')).slice(0, 200);
         if (res.status === 429 || res.status >= 500) {
           lastError = new OverpassError(`Overpass HTTP ${res.status}`, res.status, true);
-        } else {
+        } else if (res.status === 400) {
           // 400 = bad query: retrying elsewhere won't help.
           throw new OverpassError(`Overpass HTTP ${res.status}: ${text}`, res.status, false);
+        } else {
+          // Any other 4xx: this server won't serve us; the mirrors may.
+          refused.add(endpoint);
+          lastError = new OverpassError(`Overpass HTTP ${res.status} from ${new URL(endpoint).host}: ${text}`, res.status, true);
         }
       }
     } catch (err) {

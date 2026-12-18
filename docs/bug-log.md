@@ -3,6 +3,34 @@
 Mistakes found in this project, newest first, so they aren't made again.
 Read this before starting work. Add an entry for every bug found.
 
+## 2026-12-18: Pebble Beach never re-downloaded: one server's 406 stopped every retry
+- **What happened:** in production Pebble Beach stayed `hole_data_status = 'none'` with 0 holes from the 2026-12-10 busy-Overpass answer. The 3-day re-check did run on every open (`fetch_started_at` 2026-12-18 14:03), but each try failed with `fetch_error` "Overpass HTTP 406 Not Acceptable", and the old empty answer was kept. Checked read-only in the dashboard.
+- **Cause:** `overpassQuery` treated every 4xx except 429 as "bad query" and gave up at once, so when overpass-api.de refused Supabase's servers with 406, the two mirrors (both answering 200 from here) were never tried.
+- **Fix:** only 400 is a bad query. Any other 4xx marks that server as refusing us and moves on to the next one; the error names the server. Deployed 2026-12-18 (`course-detail` v9, `course-search` v9); confirmed on device: Pebble Beach downloaded 18 holes with hazards. Resolved.
+- **Test:** `supabase/functions/tests/_shared/overpass_test.ts` ("a server that refuses us (403/406) is skipped …", "when every server refuses, the error names the last one"). Treating all 4xx as fatal again fails both.
+- **Lesson:** classify HTTP errors by what retrying elsewhere can fix: a bad request fails everywhere, a refusal is per server. Repeated theme: Photon and Nominatim also refused Supabase's IPs (2026-12-09).
+
+## 2026-12-18: Pebble Beach hole 1 pointed at hole 10's green; Tee and Fairway did nothing
+- **What happened:** device test with Test location at Pebble Beach: on hole 1 the app put the golfer on hole 10, only "Green" worked in the Test location bar on hole 1, and on the other holes no button went anywhere.
+- **Cause:** checked against real data first: the server parser gives 18 correct holes for Pebble Beach (OSM relation 3741806, run locally 2026-12-18; every hole has a tee and a green, hole 1 by the clubhouse). Two app causes: (1) on 2026-12-15 the course had no map data (the stale empty answer), so greens were set by hand, and a hand-set pin always replaced the mapped green, so hole 1 kept the hole-10 green that was tapped for it; (2) the map's blue dot is the phone's real GPS, so a Test location jump was not drawn anywhere: going to the tee looked like nothing happened. Holes with no tee (or no map data at all) silently disabled the buttons. Not verified: what production holds for Pebble Beach now (needs a signed-in read). If the bar still shows "isn't on the course map" there, the server still has no hole data for it (see below).
+- **Fix:** `buildHoleModels` ignores a pin without a tee on a hole the map has a tee and green for (Set green saves the hole's tee with every pin, so a tee-less pin is a stand-in from before the map); the map draws "You (test location)"; the bar says why a spot is missing.
+- **Test:** `tests/unit/src/courseApi.test.js` ("a green set by hand before the course map arrived …"), `tests/unit/app/(tabs)/round.test.js` ("Pebble Beach with a green set by hand …", "shows where you are pretending to stand"), `tests/unit/src/components/round/TestLocationBar.test.js` ("says why a spot is missing"), fixture `tests/fixtures/pebbleBeach.js` (real parser output). Removed the guard: 2 tests fail; removed the map spot: 1 fails.
+- **Lesson:** data a user enters as a stand-in for missing data must give way when the real data arrives. A pretend location must be drawn by the app itself, not left to the native location dot.
+
+## 2026-12-18: Ask Club Sense ignored the spot tapped on the map
+- **What happened:** on device (Test location at Pebble Beach), tapping a spot on the map showed its yardage, but "Ask Club Sense" still advised for the distance to the green centre. Reported by the owner.
+- **Cause:** the measured target lived only inside `HoleMapView`; the round screen passed `ShotAdviceCard` the green distances alone, and the request had no way to say "to this spot".
+- **Fix:** `HoleMapView` reports the target (`onTargetChange`); the round screen measures it from the golfer (or the tee before a GPS fix) and passes `targetYds`; the card says "to your target" / "to the green", sends the target distance as `distance_to_pin_yds` with `aim_point: 'map_target'` and `distance_to_green_yds`, and asks again when the target changes. `shot-recommendation` words the prompt for a tapped spot (needs a redeploy; until then the old server still gets the right yardage).
+- **Test:** `tests/unit/src/components/round/ShotAdviceCard.test.js` ("a target tapped on the map"), `tests/unit/app/(tabs)/round.test.js` ("a target tapped on the map is what Ask Club Sense advises for", "no GPS fix: …"), `HoleMapView.test.js` ("reports the tapped target …"), `supabase/functions/tests/shot-recommendation/prompt_test.ts` ("a tapped target is the shot …"). Removed the target from the payload and confirmed tests fail.
+- **Lesson:** when the UI shows a number the user chose, check every feature that should use it gets that number, not the default.
+
+## 2026-12-18: A scripted edit silently changed nothing
+- **What happened:** while adding Test location, a Python find-and-replace meant to add the test-location check to `getOneShotLocation.js` matched no text (the comment had been retyped from memory), so the file was left unchanged without any error. Mistake made by Claude.
+- **Cause:** `str.replace` does nothing when the text isn't found.
+- **Fix:** made the edit with the Edit tool, which fails when the text isn't found.
+- **Test:** `tests/unit/src/location/getOneShotLocation.test.js` ("Test location on: …") failed until the edit was really made.
+- **Lesson:** scripted replacements must `assert old in s` first, or use the Edit tool; always run the red test again after the change.
+
 ## 2026-12-15: Course with mapped greens made you set every green by hand
 - **What happened:** on device (PR #10 dev build), Courses near me found Pines Crossing (Auburn, AL), but every hole asked you to tap its green.
 - **Cause:** two things. (1) Its cached map was the empty "none" answer from 2026-12-10, when busy Overpass replied with nothing (the entry below); "none" was kept 30 days. (2) Even with fresh data the course has 15 green outlines in OpenStreetMap but no `golf=hole` lines, so nothing says which green is which hole: the server returns them as `unassigned_greens`, and the app ignored those. Checked against the real OSM data (read-only, via the OSM API, since all public Overpass servers were down or erroring): the server parser gives `partial`, 0 holes, 15 unassigned greens.

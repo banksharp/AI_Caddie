@@ -88,7 +88,8 @@ describe('asking', () => {
       hole: { number: 4, par: 4, length_yds: 380 }, shot_number: 2, lie: 'rough',
       wind: { direction: 'into', strength_mph: 20 }, elevation: 'uphill', hazards: [], gps_accuracy_yds: 4, source: 'osm',
     });
-    for (const t of ['Club Sense says (150 yds):', '7 iron', 'or 6 iron', '3/4 swing', 'Middle of the green', 'Aim 5 yds left of the pin',
+    expect(askButton()).toHaveTextContent('Ask Club Sense · 150 yds to the green');
+    for (const t of ['Club Sense says (150 yds to the green):', '7 iron', 'or 6 iron', '3/4 swing', 'Middle of the green', 'Aim 5 yds left of the pin',
       '150', '158', '• Into the wind +8', 'High risk', 'Right side', 'Commit to it', '• Your 7 iron carries 155']) {
       expect(screen.getByText(t)).toBeTruthy();
     }
@@ -152,6 +153,46 @@ describe('asking', () => {
     await ask();
     expect(getShotRecommendation.mock.calls[0][0]).not.toHaveProperty('source');
     expect(getShotRecommendation.mock.calls[0][0].hazards).toEqual([]);
+  });
+});
+
+describe('a target tapped on the map', () => {
+  it('advises for the tapped spot instead of the green, and says so', async () => {
+    const view = render(<ShotAdviceCard {...props({ targetYds: 182.3 })} />);
+    expect(askButton()).toHaveTextContent('Ask Club Sense · 182 yds to your target');
+    await ask();
+    expect(getShotRecommendation).toHaveBeenCalledWith({
+      distance_to_pin_yds: 182, aim_point: 'map_target', distance_to_green_yds: 150,
+      hole: { number: 4, par: 4, length_yds: 380 }, shot_number: 2, lie: 'fairway',
+      wind: { direction: 'calm', strength_mph: 0 }, elevation: 'flat', hazards: [], gps_accuracy_yds: 4, source: 'osm',
+    });
+    expect(screen.getByText('Club Sense says (182 yds to your target):')).toBeTruthy();
+    expect(screen.getByText('Aim 5 yds left of your target')).toBeTruthy();
+    expect(screen.queryByText('Distance changed — ask again')).toBeNull();
+    // Target cleared: same yardage kind no longer applies, so ask again.
+    view.rerender(<ShotAdviceCard {...props({ targetYds: null })} />);
+    expect(askButton()).toHaveTextContent('Ask Club Sense · 150 yds to the green');
+    expect(screen.getByText('Distance changed — ask again')).toBeTruthy();
+  });
+
+  it('works without a GPS distance to the green (measured from the tee)', async () => {
+    render(<ShotAdviceCard {...props({ distances: { center: null }, targetYds: 230 })} />);
+    await ask();
+    expect(getShotRecommendation.mock.calls[0][0]).toMatchObject({ distance_to_pin_yds: 230, aim_point: 'map_target' });
+    expect(getShotRecommendation.mock.calls[0][0]).not.toHaveProperty('distance_to_green_yds');
+    getShotRecommendation.mockResolvedValueOnce({ data: { club: 'PW', carryNeededYds: 100, playsLikeYds: 100 } });
+    await ask();
+    expect(screen.getByText('Aim at your target')).toBeTruthy();
+  });
+
+  it.each([
+    [701, 'Your target is too far for club advice.'],
+    [0.4, 'Your target is where you are standing.'],
+  ])('target %p: disabled', (targetYds, reason) => {
+    render(<ShotAdviceCard {...props({ targetYds })} />);
+    expect(screen.getByText(reason)).toBeTruthy();
+    fireEvent.press(screen.getAllByText('Ask Club Sense').at(-1));
+    expect(getShotRecommendation).not.toHaveBeenCalled();
   });
 });
 

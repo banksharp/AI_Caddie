@@ -136,7 +136,7 @@ const MeasureOverlays = memo(function MeasureOverlays({ base, origin, green, tar
  * Tapping the map measures (you, or the tee without a location -> point -> green); in pin
  * mode a tap places the green center instead.
  */
-function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, style }) {
+function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMode, pendingCenter, onPlaceGreen, onLongPress, onTargetChange, testSpot, style }) {
   const mapRef = useRef(null);
   const [target, setTarget] = useState(null);
   const holeKey = hole ? `${hole.loop_key || ''}|${hole.hole_number}` : 'none';
@@ -160,6 +160,11 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
     setTarget(null);
   }, [holeKey]);
 
+  // The round screen uses the tapped target for Ask Club Sense.
+  useEffect(() => {
+    onTargetChange?.(target);
+  }, [target, onTargetChange]);
+
   // New hole, or its framing changed (course data arrived, green just set): frame the hole.
   const cameraKey = camera
     ? `${holeKey}|${camera.center.latitude.toFixed(5)},${camera.center.longitude.toFixed(5)}`
@@ -182,6 +187,15 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
     [pinMode, onPlaceGreen],
   );
 
+  // Test location (development builds): long-press to stand on that spot.
+  const longPress = useCallback(
+    (e) => {
+      const c = e?.nativeEvent?.coordinate;
+      if (c) onLongPress([c.latitude, c.longitude]);
+    },
+    [onLongPress],
+  );
+
   const green = pinMode && pendingCenter ? pendingCenter : hasGreenGeom ? hole.green.center : null;
   const fromYou = isPoint(position);
   const origin = fromYou ? position : tee;
@@ -202,12 +216,17 @@ function HoleMapView({ hole, golfer, position, fallbackCenter, mapGreens, pinMod
         pitchEnabled={false}
         toolbarEnabled={false}
         onPress={onPress}
+        onLongPress={onLongPress ? longPress : undefined}
         onMapReady={() => recenter(false)}
       >
         <OtherGreens greens={mapGreens} />
         <HoleOverlays hole={hole} />
         {!pinMode && <MeasureOverlays base={golfer || tee} origin={origin} green={green} target={target} />}
         {pinMode && pendingCenter && <Marker coordinate={ll(pendingCenter)} pinColor="green" tracksViewChanges={false} />}
+        {/* Test location (development builds): the native blue dot is the phone's real GPS. */}
+        {isPoint(testSpot) && (
+          <Marker coordinate={ll(testSpot)} pinColor="blue" title="You (test location)" tracksViewChanges={false} />
+        )}
       </MapView>
 
       {pinMode && (

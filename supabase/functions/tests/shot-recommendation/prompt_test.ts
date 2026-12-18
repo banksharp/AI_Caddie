@@ -140,7 +140,7 @@ Deno.test('parseShotRequest: optional fields default, wind calm normalization, e
 const req = (p: Partial<ShotRequest> = {}): ShotRequest => ({
   distance_to_pin_yds: 150, distance_to_front_yds: null, distance_to_back_yds: null,
   hole: { number: null, par: null, length_yds: null }, shot_number: null, lie: null, wind: null, elevation: null,
-  hazards: [], gps_accuracy_yds: null, source: null, ...p,
+  hazards: [], gps_accuracy_yds: null, source: null, aim_point: null, distance_to_green_yds: null, ...p,
 });
 
 Deno.test('buildPrompt: minimal request says what is not given', () => {
@@ -167,6 +167,31 @@ Deno.test('buildPrompt: full request, sources, elevation and green depth', () =>
   assert(!buildPrompt(req({ distance_to_front_yds: 150, distance_to_back_yds: 150 }), []).includes('deep)'));
   assert(buildPrompt(req({ elevation: 'flat' }), []).includes('set playsLikeYds equal'));
   assert(buildPrompt(req({ wind: { direction: 'into_left', strength_mph: 12 } }), []).includes('- Wind: 12 mph, into, from the left'));
+});
+
+Deno.test('parseShotRequest: a target tapped on the map (aim_point) with the green distance', () => {
+  const r = parseShotRequest({ distance_to_pin_yds: 182, aim_point: 'map_target', distance_to_green_yds: 150.2 });
+  assert(r.ok);
+  if (!r.ok) return;
+  assertEquals([r.value.aim_point, r.value.distance_to_green_yds], ['map_target', 150]);
+  const plain = parseShotRequest({ distance_to_pin_yds: 150 });
+  assert(plain.ok && plain.value.aim_point === null && plain.value.distance_to_green_yds === null);
+  const bad = parseShotRequest({ distance_to_pin_yds: 150, aim_point: 'flag' });
+  assertEquals(bad, { ok: false, detail: 'aim_point must be one of: green, map_target' });
+  const far = parseShotRequest({ distance_to_pin_yds: 150, distance_to_green_yds: 900 });
+  assertEquals(far, { ok: false, detail: 'distance_to_green_yds must be a number between 1 and 750' });
+});
+
+Deno.test('buildPrompt: a tapped target is the shot, not the green centre', () => {
+  const p = buildPrompt(req({ distance_to_pin_yds: 182, aim_point: 'map_target', distance_to_green_yds: 150 }), bagFromClubs(CLUBS));
+  for (const s of ['- Distance (GPS, yards): 182 to the spot I tapped on the map (the green centre is 150)', 'Play this shot to the spot I tapped', 'aimOffsetYds is how far left/right of that spot']) {
+    assert(p.includes(s), s);
+  }
+  assert(!p.includes('center 182'));
+  const noGreen = buildPrompt(req({ distance_to_pin_yds: 182, aim_point: 'map_target' }), []);
+  assert(noGreen.includes('- Distance (GPS, yards): 182 to the spot I tapped on the map\n'));
+  // Aiming at the green is the default wording.
+  assert(buildPrompt(req({ aim_point: 'green' }), []).includes('- Distance (GPS, yards): center 150'));
 });
 
 Deno.test('candidateHint: empty bag gives no hint', () => {

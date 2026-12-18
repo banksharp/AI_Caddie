@@ -10,6 +10,7 @@ import {
   getCourseDetail, getUserPins, saveUserPin, buildHoleModels, holesForRound,
 } from '../../src/courseApi';
 import { useGolferLocation } from '../../src/location/useGolferLocation';
+import { useTestLocation } from '../../src/location/testLocation';
 import { useKeyboardVisible } from '../../src/useKeyboardVisible';
 import {
   distanceSummary, isNearCourse, gpsQuality, yardsBetween,
@@ -23,6 +24,7 @@ import YardagePanel from '../../src/components/round/YardagePanel';
 import HazardList from '../../src/components/round/HazardList';
 import PinSetupBar from '../../src/components/round/PinSetupBar';
 import MapGreenBar from '../../src/components/round/MapGreenBar';
+import TestLocationBar from '../../src/components/round/TestLocationBar';
 import ScoreEntryCard from '../../src/components/round/ScoreEntryCard';
 import Scorecard from '../../src/components/round/Scorecard';
 import ShotAdviceCard from '../../src/components/round/ShotAdviceCard';
@@ -330,6 +332,7 @@ function GpsRound({ session, focused }) {
 
   // ── Location (only while this tab is focused) ──
   const loc = useGolferLocation({ enabled: focused });
+  const testLoc = useTestLocation(); // development builds only
   const [explainReady, setExplainReady] = useState(false);
   const [explainDismissed, setExplainDismissed] = useState(false);
   useEffect(() => {
@@ -376,6 +379,12 @@ function GpsRound({ session, focused }) {
   else if (!nearCourse) yardageState = 'away';
 
   const shotNumber = golfer && isPoint(hole?.tee) && yardsBetween(golfer, hole.tee) < 30 ? 1 : 2;
+
+  // A spot tapped on the map: Ask Club Sense advises for it instead of the green. Measured
+  // like the map's label: from the golfer, or from the tee before there is a GPS fix.
+  const [measureTarget, setMeasureTarget] = useState(null);
+  const adviceOrigin = golfer || (isPoint(hole?.tee) ? hole.tee : null);
+  const targetYds = measureTarget && adviceOrigin ? yardsBetween(adviceOrigin, measureTarget) : null;
 
   // ── Pins ──
   // A tap on (or near) a mapped green sets that green's centre; elsewhere the tapped point.
@@ -463,6 +472,9 @@ function GpsRound({ session, focused }) {
         pinMode={pinMode}
         pendingCenter={pendingCenter}
         onPlaceGreen={placeGreen}
+        onTargetChange={setMeasureTarget}
+        onLongPress={testLoc.active ? testLoc.setPoint : undefined}
+        testSpot={testLoc.active ? position : null}
       />
       <ScrollView
         style={s.scroll}
@@ -529,6 +541,8 @@ function GpsRound({ session, focused }) {
           </View>
         )}
 
+        {testLoc.active && <TestLocationBar hole={hole} onGo={testLoc.setPoint} />}
+
         <HoleNavigator
           holeNumber={holeNumber}
           par={hole?.par ?? existing?.par ?? null}
@@ -562,9 +576,10 @@ function GpsRound({ session, focused }) {
         <YardagePanel state={yardageState} green={summary.green} accuracyYds={accuracyYds} quality={quality} />
         <HazardList hazards={summary.hazards} />
 
-        {hasGreen && golfer && (
+        {hole && ((hasGreen && golfer) || targetYds !== null) && (
           <ShotAdviceCard
             distances={summary.green}
+            targetYds={targetYds}
             hole={{ number: holeNumber, par: hole.par, length_yds: hole.length_yds }}
             hazards={summary.hazards}
             gpsAccuracyYds={accuracyYds}

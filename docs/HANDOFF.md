@@ -98,6 +98,19 @@ From the owner's dev-build test (entries dated 2026-12-15 in `docs/bug-log.md`):
   empty answers after 3 days. `course-detail` deployed 2026-12-15 (v7, JWT on), so the stale
   empty answers for Pines Crossing and Pebble Beach (2026-12-10) are re-fetched on next open.
 
+## Test location (2026-12-18, branch `test-location`)
+
+For trying GPS rounds away from a course in a development build: Profile → On the course →
+**Test location** (only shown when `__DEV__` is true, so never in App Store builds). When it's
+on, the round's GPS and "Courses near me" use a chosen spot: long-press the map, or use the
+Tee / Fairway / Green buttons in the round. Code: `mobile/src/location/testLocation.js`,
+`mobile/src/components/round/TestLocationBar.js`.
+
+## Production, 2026-12-18
+
+- `shot-recommendation` redeployed (v7, JWT on) with the tapped-target wording (PR #21); OPTIONS 200, POST without a login 401.
+- Pebble Beach (course id 1) was still `none` with 0 holes: Overpass answered Supabase with 406 and the mirrors were never tried (bug log 2026-12-18). Fixed in PR #23; `course-detail` (v9) and `course-search` (v9) redeployed 2026-12-18, JWT on, OPTIONS 200 / POST without a login 401. Confirmed on device: Pebble Beach now loads all 18 holes with hazards, and Tee / Fairway / Green and the hole numbers work.
+
 ## Next steps
 
 1. PR #11 (paywall price) is merged to `main` and merged into `gps-rounds`, with tests at 100%.

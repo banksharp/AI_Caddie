@@ -10,12 +10,14 @@ import { useAuth } from '../../src/AuthContext';
 import { useSubscription } from '../../src/SubscriptionContext';
 import { PaywallScreen } from '../../src/PaywallScreen';
 import { useTournamentMode } from '../../src/settings';
+import { useTestLocation } from '../../src/location/testLocation';
 
 export default function ProfileScreen() {
   const { signOut } = useAuth();
   const router = useRouter();
   const { applySubscription } = useSubscription();
   const [tournamentMode, setTournamentMode] = useTournamentMode();
+  const testLoc = useTestLocation();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [passwordModal, setPasswordModal] = useState(false);
@@ -271,6 +273,25 @@ export default function ProfileScreen() {
           />
         </View>
         <Text style={s.hint}>Hides Ask Club Sense during rounds so only distances show, for competitions.</Text>
+        {/* Development builds only: testLoc.available is false in App Store builds. */}
+        {testLoc.available && (
+          <>
+            <View style={[s.switchRow, { marginTop: 16 }]}>
+              <Ionicons name="navigate-outline" size={20} color="#B45309" />
+              <Text style={s.switchLabel}>Test location</Text>
+              <Switch
+                value={testLoc.active}
+                onValueChange={testLoc.setEnabled}
+                trackColor={{ true: '#B45309' }}
+                accessibilityLabel="Test location"
+              />
+            </View>
+            <Text style={s.hint}>
+              Development builds only. Lets you pretend to be on a course: in a round, long-press the map or use
+              Tee / Fairway / Green to choose where you are standing.
+            </Text>
+          </>
+        )}
       </View>
 
       <View style={s.card}>
