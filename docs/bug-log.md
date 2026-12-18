@@ -6,7 +6,7 @@ Read this before starting work. Add an entry for every bug found.
 ## 2026-12-18: Pebble Beach never re-downloaded: one server's 406 stopped every retry
 - **What happened:** in production Pebble Beach stayed `hole_data_status = 'none'` with 0 holes from the 2026-12-10 busy-Overpass answer. The 3-day re-check did run on every open (`fetch_started_at` 2026-12-18 14:03), but each try failed with `fetch_error` "Overpass HTTP 406 Not Acceptable", and the old empty answer was kept. Checked read-only in the dashboard.
 - **Cause:** `overpassQuery` treated every 4xx except 429 as "bad query" and gave up at once, so when overpass-api.de refused Supabase's servers with 406, the two mirrors (both answering 200 from here) were never tried.
-- **Fix:** only 400 is a bad query. Any other 4xx marks that server as refusing us and moves on to the next one; the error names the server. Needs `course-detail` and `course-search` redeployed.
+- **Fix:** only 400 is a bad query. Any other 4xx marks that server as refusing us and moves on to the next one; the error names the server. Deployed 2026-12-18 (`course-detail` v9, `course-search` v9); confirmed on device: Pebble Beach downloaded 18 holes with hazards. Resolved.
 - **Test:** `supabase/functions/tests/_shared/overpass_test.ts` ("a server that refuses us (403/406) is skipped …", "when every server refuses, the error names the last one"). Treating all 4xx as fatal again fails both.
 - **Lesson:** classify HTTP errors by what retrying elsewhere can fix: a bad request fails everywhere, a refusal is per server. Repeated theme: Photon and Nominatim also refused Supabase's IPs (2026-12-09).
 
