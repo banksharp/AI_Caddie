@@ -380,6 +380,12 @@ function GpsRound({ session, focused }) {
 
   const shotNumber = golfer && isPoint(hole?.tee) && yardsBetween(golfer, hole.tee) < 30 ? 1 : 2;
 
+  // A spot tapped on the map: Ask Club Sense advises for it instead of the green. Measured
+  // like the map's label: from the golfer, or from the tee before there is a GPS fix.
+  const [measureTarget, setMeasureTarget] = useState(null);
+  const adviceOrigin = golfer || (isPoint(hole?.tee) ? hole.tee : null);
+  const targetYds = measureTarget && adviceOrigin ? yardsBetween(adviceOrigin, measureTarget) : null;
+
   // ── Pins ──
   // A tap on (or near) a mapped green sets that green's centre; elsewhere the tapped point.
   const placeGreen = useCallback((p) => setPendingCenter(greenAtPoint(p, mapGreens)?.center ?? p), [mapGreens]);
@@ -466,6 +472,7 @@ function GpsRound({ session, focused }) {
         pinMode={pinMode}
         pendingCenter={pendingCenter}
         onPlaceGreen={placeGreen}
+        onTargetChange={setMeasureTarget}
         onLongPress={testLoc.active ? testLoc.setPoint : undefined}
       />
       <ScrollView
@@ -568,9 +575,10 @@ function GpsRound({ session, focused }) {
         <YardagePanel state={yardageState} green={summary.green} accuracyYds={accuracyYds} quality={quality} />
         <HazardList hazards={summary.hazards} />
 
-        {hasGreen && golfer && (
+        {hole && ((hasGreen && golfer) || targetYds !== null) && (
           <ShotAdviceCard
             distances={summary.green}
+            targetYds={targetYds}
             hole={{ number: holeNumber, par: hole.par, length_yds: hole.length_yds }}
             hazards={summary.hazards}
             gpsAccuracyYds={accuracyYds}

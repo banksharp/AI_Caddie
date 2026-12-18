@@ -146,6 +146,11 @@ Request (validated server-side):
 - `lie`: `tee|fairway|first_cut|rough|deep_rough|sand|hardpan|pine_straw`.
 - `wind.direction`: `calm|into|down|left_to_right|right_to_left|into_left|into_right|down_left|down_right`; `strength_mph` 0–50.
 - `elevation`: `flat|uphill|downhill`. `hazards` max 8. `source`: `osm|user_pin|manual`.
+- `aim_point` (optional): `green` (default) or `map_target`. With `map_target`, `distance_to_pin_yds`
+  is the distance to a spot the golfer tapped on the map (from their position, or from the tee
+  before a GPS fix), front/back are left out, and `distance_to_green_yds` (1–750, optional) gives
+  the green centre for context. A server without `aim_point` ignores it and still advises for
+  the right yardage.
 
 Response 200 `{ "data": ShotAdvice, "status": "success" }`, or the text fallback
 `{ "advice": "…", "status": "success", "format": "text" }`:
